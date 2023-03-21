@@ -11,7 +11,9 @@
 #include <std_msgs/Bool.h>
 #include <opencv2/core/core.hpp>
 #include "common.hpp"
+#include <trajectory.hpp>
 #define NaN std::numeric_limits<double>::quiet_NaN()
+
 
 enum HectorState
 {
@@ -40,7 +42,7 @@ std::string to_string(HectorState state)
     }
 }
 
-bool verbose;
+bool verbose, use_cubic_spline;
 double initial_x, initial_y, initial_z;
 double x = NaN, y = NaN, z = NaN, a = NaN;
 void cbHPose(const geometry_msgs::PoseWithCovarianceStamped::ConstPtr &msg)
@@ -103,6 +105,8 @@ int main(int argc, char **argv)
         ROS_WARN(" HMAIN : Param average_speed not found, set to 2.0");
     if (!nh.param("verbose_main", verbose, true))
         ROS_WARN(" HMAIN : Param verbose_main not found, set to false");
+    if (!nh.param("use_cubic_spline", use_cubic_spline, false))
+        ROS_WARN(" HMAIN : Param use_cubic_spline not found, set use_cubic_spline to false");
     // get the final goal position of turtle
     std::string goal_str;
     double goal_x = NaN, goal_y = NaN;
@@ -154,20 +158,30 @@ int main(int argc, char **argv)
     ROS_INFO(" HMAIN : ===== BEGIN =====");
     HectorState state = TAKEOFF;
     ros::Rate rate(main_iter_rate);
+    msg_traj.poses.push_back(geometry_msgs::PoseStamped()); // insert a  posestamped initialised to all 0
+    std::vector<Position> trajectory;
     while (ros::ok() && nh.param("run", true))
     {
         // get topics
         ros::spinOnce();
 
-        /* // remove this block comment (1/2)
+        // remove this block comment (1/2)
 
         //// IMPLEMENT ////
+        if (use_cubic_spline)
+            {
+                trajectory = generate_full_trajectory(x, y, goal_x, goal_y, initial_x, initial_y);
+            }
+            else
+            {
+                trajectory = generate_straight_line_trajectory(x, y, goal_x, goal_y, initial_x, initial_y, look_ahead);
+            }
         
         if (state == TAKEOFF)
         {   // Initial State
             // Disable Rotate
             msg_rotate.data = false;
-            pub_rotate.publish(msg_rotate)
+            pub_rotate.publish(msg_rotate);
 
             // Enable Rotate when the height is reached
         }
@@ -191,7 +205,7 @@ int main(int argc, char **argv)
             
         }
 
-        */ // remove this block comment (2/2)
+        // remove this block comment (2/2)
 
         if (verbose)
             ROS_INFO_STREAM(" HMAIN : " << to_string(state));
