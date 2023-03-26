@@ -159,7 +159,7 @@ int main(int argc, char **argv)
         // get topics
         ros::spinOnce();
 
-        /* // remove this block comment (1/2)
+        // remove this block comment (1/2)
 
         //// IMPLEMENT ////
         
@@ -167,13 +167,21 @@ int main(int argc, char **argv)
         {   // Initial State
             // Disable Rotate
             msg_rotate.data = false;
-            pub_rotate.publish(msg_rotate)
+            pub_rotate.publish(msg_rotate);
 
+            // Set target to be directly above
+            msg_target.point.z = height;
+            msg_target.point.x = initial_x;
+            msg_target.point.y = initial_y;
+            pub_target.publish(msg_target);
+            
             // Enable Rotate when the height is reached
         }
         else if (state == TURTLE)
         {   // flying to turtlebot
-            
+            // Enable Rotate
+            msg_rotate.data = true;
+            pub_rotate.publish(msg_rotate);
         }
         else if (state == START)
         {   // flying to hector's starting position
@@ -181,17 +189,25 @@ int main(int argc, char **argv)
             { // use this if else case to track when the turtle reaches the final goal
                 state = LAND;
             }
+            // Enable Rotate
+            msg_rotate.data = true;
+            pub_rotate.publish(msg_rotate);
         }
         else if (state == GOAL)
         {   // flying to goal
+            // Enable Rotate
+            msg_rotate.data = true;
+            pub_rotate.publish(msg_rotate);
             
         }
         else if (state == LAND)
         {   // reached hector's starting position, and trying to land. Can disable rotation.
-            
+            // Disable Rotate
+            msg_rotate.data = false;
+            pub_rotate.publish(msg_rotate);
         }
 
-        */ // remove this block comment (2/2)
+        // remove this block comment (2/2)
 
         if (verbose)
             ROS_INFO_STREAM(" HMAIN : " << to_string(state));

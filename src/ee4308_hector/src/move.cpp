@@ -130,6 +130,29 @@ int main(int argc, char **argv)
     double dt;
     double prev_time = ros::Time::now().toSec();
 
+////////////////// DECLARE VARIABLES HERE //////////////////
+double z_error = target_z - z;
+double z_error_prev = z_error, z_error_sum = 0, z_error_derr = 0;
+double x_error = target_x - x;
+double x_error_prev = x_error, x_error_sum = 0, x_error_derr = 0;
+double y_error = target_y - y;
+double y_error_prev = y_error, y_error_sum = 0, y_error_derr = 0;
+// hector is initially stationary so there is no control signal at t=0
+cmd_lin_vel_x = 0, cmd_lin_vel_y = 0, cmd_lin_vel_z = 0, cmd_lin_vel_a = 0;
+double ux = 0, ux_prev = 0;
+double uy = 0, uy_prev = 0;
+double uz = 0, uz_prev = 0;
+// variables for experimentation
+// rise time variables
+double rise_time_z_start = 0, rise_time_y_start = 0, rise_time_x_start = 0;
+double rise_time_z_end = 0, rise_time_y_end = 0, rise_time_x_end = 0;
+bool rt_z_start = false, rt_z_end = false;
+bool rt_x_start = false, rt_x_end = false;
+bool rt_y_start = false, rt_y_end = false;
+double rise_time_z = 0, rise_time_y = 0, rise_time_x = 0;
+// max overshoot variables
+double max_os_z = -10, max_os_y = -10, max_os_x = -10;
+
     // main loop
     while (ros::ok() && nh.param("run", true))
     {
@@ -150,10 +173,43 @@ int main(int argc, char **argv)
 
         //// IMPLEMENT /////
         
+        // PID controller for z axis
+        z_error = target_z - z;
+        z_error_sum += z_error;
+        z_error_derr = (z_error - z_error_prev) / dt;
+        z_error_prev = z_error;
+        uz = Kp_z*z_error + Ki_z*z_error_sum + Kd_z*z_error_derr;
+        // Acceleration
+        double acc_z = (uz - uz_prev) / dt;
+
+        // Velocity for z axis
+        cmd_lin_vel_z = uz_prev + acc_z*dt;
+        cmd_lin_vel_z = sat(cmd_lin_vel_z, max_z_vel); // saturate
+        uz_prev =  cmd_lin_vel_z;
+
+
+        // Start/stop rotating upon command
+        cmd_lin_vel_a = rotate?yaw_rate:0;
+
         // verbose
         if (verbose)
         {
             // ROS_INFO(" HMOVE : Target(%6.3f, %6.3f, %6.3f) FV(%6.3f) VX(%6.3f) VY(%6.3f) VZ(%7.3f)", target_x, target_y, target_z, cmd_lin_vel, cmd_lin_vel_x, cmd_lin_vel_y, cmd_lin_vel_z);
+            // Compute the rise time for z axis
+            if (z >= 0.20 && !rt_z_start) {
+                rise_time_z_start = ros::Time::now().toSec();
+                rt_z_start = true;
+            } else if (z >= 1.80 && !rt_z_end) {
+                rise_time_z_end = ros::Time::now().toSec();
+                rt_z_end = true;
+                rise_time_z = rise_time_z_end - rise_time_z_start;
+            }
+            // Compute max overshoot for z axis
+            if (z>2) {
+                max_os_z = std::max(max_os_z, z-2);
+            }
+            ROS_INFO("Maximum overshoot z = %3.3lf", max_os_z);
+            ROS_INFO("Rise Time z = %3.3lf", rise_time_z);
         }
 
         // wait for rate
