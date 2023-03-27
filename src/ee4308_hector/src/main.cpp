@@ -155,6 +155,7 @@ int main(int argc, char **argv)
     ROS_INFO(" HMAIN : ===== BEGIN =====");
     // change the state to TUNING to tune PID
     HectorState state = TUNING;//TAKEOFF;
+    bool targetHeightReached = false;
     ros::Rate rate(main_iter_rate);
     while (ros::ok() && nh.param("run", true))
     {
@@ -249,7 +250,7 @@ int main(int argc, char **argv)
         }
         else if (state == TUNING) {
             // unreachable state used to tune the PID controllers
-            bool tuneVertical = true;
+            bool tuneVertical = false;
             // tune z axis
             if (tuneVertical) {
                 // Disable Rotate
@@ -262,14 +263,21 @@ int main(int argc, char **argv)
                 msg_target.point.y = initial_y;
                 pub_target.publish(msg_target);
             } else {
-                // tune horizontal
-                // Disable Rotate
-                msg_rotate.data = false;
-                pub_rotate.publish(msg_rotate);
-
-                // Set target to be 2 units away
+                // tune horizontal movement
+                if (!targetHeightReached) {
+                    // Disable Rotate
+                    msg_rotate.data = false;
+                    pub_rotate.publish(msg_rotate);
+                } else {
+                    // Enable Rotate
+                    msg_rotate.data = false;
+                    pub_rotate.publish(msg_rotate);
+                }
                 msg_target.point.z = height;
-                if (z>=2) { // reached target height
+
+                if (z>=2) targetHeightReached = true;
+                // Set target to be 2 units away
+                if (targetHeightReached) { // reached target height
                     msg_target.point.x = initial_x;
                     msg_target.point.y = initial_y + 2;
                 } else { // yet to reach target height

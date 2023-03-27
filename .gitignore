@@ -7,5 +7,6 @@
 /src/CMakeLists.txt
 
 # Logging Data
-PID_data.txt
+PID_z_data.txt
+PID_lin_data.txt
 data.txt

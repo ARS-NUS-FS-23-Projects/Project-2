@@ -131,20 +131,25 @@ int main(int argc, char **argv)
     double prev_time = ros::Time::now().toSec();
 
     // --------- Open file for logging PID ----------
-    std::ofstream data_file;
+    std::ofstream data_file_z, data_file_lin;
     // replace with local file directory
-    // file path as follows "/home/<user>/<project folder>/PID_data.txt"
-    data_file.open("/home/ubuntu2004/EE4308_Project2/PID_data.txt");
-    if (data_file.fail()) ROS_INFO("H PID: File Open Failed");
-    else ROS_INFO("H PID: File Open Success");
+    // file path as follows "/home/<user>/<project folder>/PID_z_data.txt"
+    data_file_z.open("/home/ubuntu2004/EE4308_Project2/PID_z_data.txt");
+    if (data_file_z.fail()) ROS_INFO("H PID Z: File Open Failed");
+    else ROS_INFO("H PID Z: File Open Success");
+    // file path as follows "/home/<user>/<project folder>/PID_lin_data.txt"
+    data_file_lin.open("/home/ubuntu2004/EE4308_Project2/PID_lin_data.txt");
+    if (data_file_lin.fail()) ROS_INFO("H PID Lin: File Open Failed");
+    else ROS_INFO("H PID Lin: File Open Success");
 
 ////////////////// DECLARE VARIABLES HERE //////////////////
 double z_error = target_z - z;
 double z_error_prev = z_error, z_error_sum = 0, z_error_derr = 0;
-double x_error = target_x - x;
+double x_error = 0; // initial target is directly above
 double x_error_prev = x_error, x_error_sum = 0, x_error_derr = 0;
-double y_error = target_y - y;
+double y_error = 0; // initial target is directly above 
 double y_error_prev = y_error, y_error_sum = 0, y_error_derr = 0;
+double a_prev = a, da = 0;
 // hector is initially stationary so there is no control signal at t=0
 cmd_lin_vel_x = 0, cmd_lin_vel_y = 0, cmd_lin_vel_z = 0, cmd_lin_vel_a = 0;
 double ux = 0, ux_prev = 0;
@@ -160,6 +165,9 @@ bool rt_y_start = false, rt_y_end = false;
 double rise_time_z = 0, rise_time_y = 0, rise_time_x = 0;
 // max overshoot variables
 double max_os_z = -10, max_os_y = -10, max_os_x = -10;
+bool start_lin_expts = false;
+// positions of hector at start of linear experiments 
+double pos_x_start = 0, pos_y_start = 0; 
 
     // main loop
     while (ros::ok() && nh.param("run", true))
@@ -173,7 +181,7 @@ double max_os_z = -10, max_os_y = -10, max_os_x = -10;
         prev_time += dt;
 
         // publish speeds
-        msg_cmd.linear.x = cmd_lin_vel_x;
+        msg_cmd.linear.x = 0; //cmd_lin_vel_x;
         msg_cmd.linear.y = cmd_lin_vel_y;
         msg_cmd.linear.z = cmd_lin_vel_z;
         msg_cmd.angular.z = cmd_lin_vel_a;
@@ -195,9 +203,57 @@ double max_os_z = -10, max_os_y = -10, max_os_x = -10;
         cmd_lin_vel_z = sat(cmd_lin_vel_z, max_z_vel); // saturate
         uz_prev =  cmd_lin_vel_z;
 
-
         // Start/stop rotating upon command
         cmd_lin_vel_a = rotate?yaw_rate:0;
+
+        // Transform coordinates of target x to robot frame
+        // Assume negligible effect of pitch and roll
+        /*
+            Transformation matrix to convert from world frame to robot frame
+            [cos(da) -sin(da) -x]   [target_x]   [error_x]
+            [sin(da)  cos(da) -y] * [target_y] = [error_y]
+            [   0       0      1]   [   1    ]   [   1   ]
+        */
+        // Compute the change in heading
+        if (a<0 && a_prev>=0) {
+            da = a + 2*M_PI - a_prev;
+        } else { 
+            da = a - a_prev;
+        }
+        a_prev = a;
+        // Coordinates of target in robot frame
+        double target_x_rbt, target_y_rbt;
+        target_x_rbt = cos(da)*target_x - sin(da)*target_y - x;
+        target_y_rbt = sin(da)*target_x + cos(da)*target_y - y;
+        ROS_INFO("target_x_rbt = %3.3lf, target_y_rbt = %3.3lf", target_x_rbt, target_y_rbt);
+
+        // PID controller for x axis
+        x_error = target_x_rbt;
+        x_error_sum += x_error;
+        x_error_derr = (x_error - x_error_prev) / dt;
+        x_error_prev = x_error;
+        ux = Kp_lin*x_error + Ki_lin*x_error_sum + Kd_lin*x_error_derr;
+        // Acceleration
+        double acc_x = (ux - ux_prev) / dt;
+
+        // Velocity for x axis
+        cmd_lin_vel_x = ux_prev + acc_x*dt;
+        cmd_lin_vel_x = sat(cmd_lin_vel_x, max_lin_vel); // saturate
+        ux_prev =  cmd_lin_vel_x;
+
+        // PID controller for y axis
+        y_error = target_y_rbt;
+        y_error_sum += y_error;
+        y_error_derr = (y_error - y_error_prev) / dt;
+        y_error_prev = y_error;
+        uy = Kp_lin*y_error + Ki_lin*y_error_sum + Kd_lin*y_error_derr;
+        // Acceleration
+        double acc_y = (uy - uy_prev) / dt;
+
+        // Velocity for y axis
+        cmd_lin_vel_y = uy_prev + acc_y*dt;
+        cmd_lin_vel_y = sat(cmd_lin_vel_y, max_lin_vel); // saturate
+        uy_prev =  cmd_lin_vel_y;
 
         // verbose
         if (verbose)
@@ -215,17 +271,68 @@ double max_os_z = -10, max_os_y = -10, max_os_x = -10;
                 rise_time_z = rise_time_z_end - rise_time_z_start;
             }
             // Compute max overshoot for z axis
-            if (z>2) {
+            if (z>=2) {
                 max_os_z = std::max(max_os_z, z-2);
             }
+            double ess_z = 2-z;
+            ROS_INFO("Steady state erorr z = %3.3lf", ess_z); 
             ROS_INFO("Maximum overshoot z = %3.3lf", max_os_z);
             ROS_INFO("Rise Time z = %3.3lf", rise_time_z);
 
             // write data to file
             // time vs z
-            data_file << prev_time << "\t" << z << std::endl;
-            
+            data_file_z << prev_time << "\t" << z << std::endl;
+
             // --------- Experiments for linear ----------
+
+            ROS_INFO("Orientation: %3.3f", a);
+            ROS_INFO("Z = %3.3lf", z);
+            // Start linear experiments only when hector has reached certain height
+            if (z>=2) {
+                start_lin_expts = true;
+                ROS_INFO("Linear Experiments Start");
+                pos_x_start = x;
+                pos_y_start = y;
+            }
+            if (start_lin_expts) {
+                // Compute the rise time for x axis
+                if (x >= 0.20 + pos_x_start && !rt_x_start) {
+                    rise_time_x_start = ros::Time::now().toSec();
+                    rt_x_start = true;
+                } else if (x + pos_x_start >= 1.80 && !rt_x_end) {
+                    rise_time_x_end = ros::Time::now().toSec();
+                    rt_x_end = true;
+                    rise_time_x = rise_time_x_end - rise_time_x_start;
+                }
+                // Compute max overshoot for x axis
+                if (x>=2+pos_x_start) {
+                    max_os_x = std::max(max_os_x, x-2-pos_x_start);
+                }
+
+                ROS_INFO("Maximum overshoot x = %3.3lf", max_os_x);
+                ROS_INFO("Rise Time x = %3.3lf", rise_time_x);
+
+                // Compute the rise time for y axis
+                if (y >= 0.20 + pos_y_start && !rt_y_start) {
+                    rise_time_y_start = ros::Time::now().toSec();
+                    rt_y_start = true;
+                } else if (y >= 1.80 && !rt_y_end) {
+                    rise_time_y_end = ros::Time::now().toSec();
+                    rt_y_end = true;
+                    rise_time_y = rise_time_y_end - rise_time_y_start;
+                }
+                // Compute max overshoot for x axis
+                if (y>=2+pos_y_start) {
+                    max_os_y = std::max(max_os_y, y-2-pos_y_start);
+                }
+
+                ROS_INFO("Maximum overshoot y = %3.3lf", max_os_y);
+                ROS_INFO("Rise Time y = %3.3lf", rise_time_y);
+
+                // write data to file
+                // time vs dist
+                // data_file_lin << prev_time << "\t" << 0 << std::endl;
+            }   
         }
 
         // wait for rate

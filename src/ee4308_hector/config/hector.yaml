@@ -28,9 +28,9 @@ motion_iter_rate: 20
 # move
 enable_move: true
 verbose_move: true
-Kp_lin: 1
-Ki_lin: 0.0
-Kd_lin: 0
+Kp_lin: 5
+Ki_lin: 0.0001
+Kd_lin: 1
 Kp_z: 3
 Ki_z: 0.0
 Kd_z: 0
