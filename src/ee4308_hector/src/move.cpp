@@ -130,6 +130,14 @@ int main(int argc, char **argv)
     double dt;
     double prev_time = ros::Time::now().toSec();
 
+    // --------- Open file for logging PID ----------
+    std::ofstream data_file;
+    // replace with local file directory
+    // file path as follows "/home/<user>/<project folder>/PID_data.txt"
+    data_file.open("/home/ubuntu2004/EE4308_Project2/PID_data.txt");
+    if (data_file.fail()) ROS_INFO("H PID: File Open Failed");
+    else ROS_INFO("H PID: File Open Success");
+
 ////////////////// DECLARE VARIABLES HERE //////////////////
 double z_error = target_z - z;
 double z_error_prev = z_error, z_error_sum = 0, z_error_derr = 0;
@@ -195,6 +203,8 @@ double max_os_z = -10, max_os_y = -10, max_os_x = -10;
         if (verbose)
         {
             // ROS_INFO(" HMOVE : Target(%6.3f, %6.3f, %6.3f) FV(%6.3f) VX(%6.3f) VY(%6.3f) VZ(%7.3f)", target_x, target_y, target_z, cmd_lin_vel, cmd_lin_vel_x, cmd_lin_vel_y, cmd_lin_vel_z);
+            
+            // --------- Experiments for z ----------
             // Compute the rise time for z axis
             if (z >= 0.20 && !rt_z_start) {
                 rise_time_z_start = ros::Time::now().toSec();
@@ -210,6 +220,12 @@ double max_os_z = -10, max_os_y = -10, max_os_x = -10;
             }
             ROS_INFO("Maximum overshoot z = %3.3lf", max_os_z);
             ROS_INFO("Rise Time z = %3.3lf", rise_time_z);
+
+            // write data to file
+            // time vs z
+            data_file << prev_time << "\t" << z << std::endl;
+            
+            // --------- Experiments for linear ----------
         }
 
         // wait for rate

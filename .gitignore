@@ -5,3 +5,7 @@
 /build
 /devel
 /src/CMakeLists.txt
+
+# Logging Data
+PID_data.txt
+data.txt
