@@ -5,7 +5,9 @@ height: 2
 look_ahead: 1
 close_enough: 0.2
 average_speed: 2.0
-use_cubic_spline: true
+use_spline: true
+use_cubic: true
+target_dt: 0.04
 
 # motion
 verbose_motion: true
@@ -39,5 +41,6 @@ yaw_rate: 0.5
 max_lin_vel: 2
 max_z_vel: 0.5
 move_iter_rate: 40
+
 
 # run param used automatically and should not be written

@@ -154,7 +154,7 @@ std::vector<Position> generate_trajectory_cubic(Position pos_begin, Position pos
     //cubic trajectory starts
     double a0=0,a1=0,a2=0,a3=0;
     double b0=0,b1=0,b2=0,b3=0;
-    double passing_speed=0.1,passing_acc=0; //speed and acceleration at start and end
+    double passing_speed=0.2,passing_acc=0; //speed and acceleration at start and end
     double vel_x=0,vel_y=0;
     double acc_x=0,acc_y=0;
     double length=dist_euc(pos_begin,pos_end);

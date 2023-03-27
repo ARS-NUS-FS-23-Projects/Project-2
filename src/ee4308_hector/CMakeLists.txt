@@ -41,8 +41,7 @@ include_directories(
 add_executable(
   hector_main
     src/common.cpp
-    src/main.cpp
-    src/trajectory.cpp)
+    src/main.cpp)
 target_link_libraries(hector_main ${catkin_LIBRARIES} ${OpenCV_LIBS})
 
 add_executable(

@@ -127,6 +127,7 @@ int main(int argc, char **argv)
     ROS_INFO(" HMOVE : ===== BEGIN =====");
     ros::Rate rate(move_iter_rate); // same as publishing rate of pose topic
     double cmd_lin_vel_x, cmd_lin_vel_y, cmd_lin_vel_z, cmd_lin_vel_a;
+    double cmd_lin_vel = 0;
     double dt;
     double prev_time = ros::Time::now().toSec();
 
@@ -147,13 +148,14 @@ int main(int argc, char **argv)
         msg_cmd.linear.z = cmd_lin_vel_z;
         msg_cmd.angular.z = cmd_lin_vel_a;
         pub_cmd.publish(msg_cmd);
+        cmd_lin_vel = sqrt(cmd_lin_vel_x*cmd_lin_vel_x + cmd_lin_vel_y*cmd_lin_vel_y);
 
         //// IMPLEMENT /////
         
         // verbose
         if (verbose)
         {
-            // ROS_INFO(" HMOVE : Target(%6.3f, %6.3f, %6.3f) FV(%6.3f) VX(%6.3f) VY(%6.3f) VZ(%7.3f)", target_x, target_y, target_z, cmd_lin_vel, cmd_lin_vel_x, cmd_lin_vel_y, cmd_lin_vel_z);
+             ROS_INFO(" HMOVE : Target(%6.3f, %6.3f, %6.3f) FV(%6.3f) VX(%6.3f) VY(%6.3f) VZ(%7.3f)", target_x, target_y, target_z, cmd_lin_vel, cmd_lin_vel_x, cmd_lin_vel_y, cmd_lin_vel_z);
         }
 
         // wait for rate

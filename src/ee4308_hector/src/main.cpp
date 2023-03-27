@@ -11,7 +11,7 @@
 #include <std_msgs/Bool.h>
 #include <opencv2/core/core.hpp>
 #include "common.hpp"
-#include <trajectory.hpp>
+
 #define NaN std::numeric_limits<double>::quiet_NaN()
 
 
@@ -42,7 +42,90 @@ std::string to_string(HectorState state)
     }
 }
 
-bool verbose, use_cubic_spline;
+std::vector<Position> generate_trajectory(Position pos_begin, Position pos_end, double average_speed, double target_dt, bool use_cubic, bool use_spline) {
+    // (1) estimate total duration
+    double Dx = pos_end.x - pos_begin.x;
+    double Dy = pos_end.y - pos_begin.y;
+    double duration = sqrt(Dx*Dx + Dy*Dy) / average_speed;
+
+    if (!use_spline) {
+        std::vector<Position> trajectory = {pos_begin};
+        for (double time = target_dt; time <= duration; time += target_dt) {
+
+            trajectory.emplace_back(
+                pos_begin.x + time * Dx / duration, 
+                pos_begin.y + time * Dy / duration
+            );
+        }
+        return trajectory;
+    }
+
+
+    // (2) generate cubic / quintic trajectory
+    double a0, a1, a2, a3, a4, a5;
+    double b0, b1, b2, b3, b4, b5;
+
+    double xf,yf;
+    double turning_speed = average_speed * 0.2;   // lower the speed at the starting and ending points
+
+    if (use_cubic) {
+        // Cubic hermite
+        a0 = pos_begin.x;
+        a1 = turning_speed;
+        a2 = (-3.0/pow(duration, 2)) * pos_begin.x + (-2.0/duration) * turning_speed + (3.0/pow(duration, 2)) * pos_end.x + (-1.0/duration) * turning_speed;
+        a3 = (2.0/pow(duration, 3)) * pos_begin.x + (1.0/pow(duration, 2)) * turning_speed + (-2.0/pow(duration, 3)) * pos_end.x + (1.0/pow(duration, 2)) * turning_speed;
+
+        b0 = pos_begin.y;
+        b1 = turning_speed;
+        b2 = (-3.0/pow(duration, 2)) * pos_begin.y + (-2.0/duration) * turning_speed + (3.0/pow(duration, 2)) * pos_end.y + (-1.0/duration) * turning_speed;
+        b3 = (2.0/pow(duration, 3)) * pos_begin.y + (1.0/pow(duration, 2)) * turning_speed + (-2.0/pow(duration, 3)) * pos_end.y + (1.0/pow(duration, 2)) * turning_speed;
+        
+        std::vector<Position> trajectory = {pos_begin};
+        for (double time = target_dt; time <= duration; time += target_dt) {
+	ROS_INFO(" Generate cubuc hermite");
+            // cubic hermite
+            xf = a0 + a1 * time + a2 * pow(time, 2) + a3 * pow(time, 3);
+            yf = b0 + b1 * time + b2 * pow(time, 2) + b3 * pow(time, 3);
+
+            trajectory.emplace_back(
+                xf, yf
+            );
+        }
+        return trajectory; 
+    } else {
+        //Qunintic hermite
+        a0 = pos_begin.x;
+        a1 = turning_speed;
+        a2 = 0;
+        a3 = (-10.0/pow(duration, 3)) * pos_begin.x + (-6.0/pow(duration, 2) * turning_speed) + 10.0/pow(duration, 3) * pos_end.x + (-4.0/pow(duration, 2) * turning_speed);
+        a4 = (15.0/pow(duration, 4)) * pos_begin.x + (8.0/pow(duration, 3) * turning_speed) + (-15.0/pow(duration, 4) * pos_end.x) + (7.0/pow(duration, 3) * turning_speed);
+        a5 = (-6.0/pow(duration, 5)) * pos_begin.x + (-3.0/pow(duration, 4) * turning_speed) + (6.0/pow(duration, 5) * pos_end.x) + (-3.0/pow(duration, 4) * turning_speed);
+
+        b0 = pos_begin.y;
+        b1 = turning_speed;
+        b2 = 0;
+        b3 = (-10.0/pow(duration, 3)) * pos_begin.y + (-6.0/pow(duration, 2) * turning_speed) + 10.0/pow(duration, 3) * pos_end.y + (-4.0/pow(duration, 2) * turning_speed);
+        b4 = (15.0/pow(duration, 4)) * pos_begin.y + (8.0/pow(duration, 3) * turning_speed) + (-15.0/pow(duration, 4) * pos_end.y) + (7.0/pow(duration, 3) * turning_speed);
+        b5 = (-6.0/pow(duration, 5)) * pos_begin.y + (-3.0/pow(duration, 4) * turning_speed) + (6.0/pow(duration, 5) * pos_end.y) + (-3.0/pow(duration, 4) * turning_speed);
+    
+        // generate targets for each target_dt
+        std::vector<Position> trajectory = {pos_begin};
+        for (double time = target_dt; time <= duration; time += target_dt) {          // only generate trajectory up to look_ahead time away
+
+            //quintic hermite
+            xf = a0 + a1 * time + a2 * pow(time, 2) + a3 * pow(time, 3) + a4 * pow(time, 4) + a5 * pow(time, 5);
+            yf = b0 + b1 * time + b2 * pow(time, 2) + b3 * pow(time, 3) + b4 * pow(time, 4) + b5 * pow(time, 5);
+
+            trajectory.emplace_back(
+                xf, yf
+            );
+        }
+        return trajectory; 
+    }
+}
+
+
+bool verbose;
 double initial_x, initial_y, initial_z;
 double x = NaN, y = NaN, z = NaN, a = NaN;
 void cbHPose(const geometry_msgs::PoseWithCovarianceStamped::ConstPtr &msg)
@@ -101,12 +184,19 @@ int main(int argc, char **argv)
     if (!nh.param("close_enough", close_enough, 0.1))
         ROS_WARN(" HMAIN : Param close_enough not found, set to 0.1");
     double average_speed;
+    double target_dt;
+    if (!nh.param("target_dt", target_dt, 0.04))
+        ROS_WARN(" TMAIN : Param target_dt not found, set to 0.04");
+    bool use_spline;
+    if (!nh.param("use_spline", use_spline, true))
+        ROS_WARN(" TMAIN : Param use_spline not found, set to true");
+    bool use_cubic;
+    if (!nh.param("use_cubic", use_cubic, true))
+        ROS_WARN(" TMAIN : Param use_cubic not found, set to true");
     if (!nh.param("average_speed", average_speed, 2.0))
         ROS_WARN(" HMAIN : Param average_speed not found, set to 2.0");
     if (!nh.param("verbose_main", verbose, true))
         ROS_WARN(" HMAIN : Param verbose_main not found, set to false");
-    if (!nh.param("use_cubic_spline", use_cubic_spline, false))
-        ROS_WARN(" HMAIN : Param use_cubic_spline not found, set use_cubic_spline to false");
     // get the final goal position of turtle
     std::string goal_str;
     double goal_x = NaN, goal_y = NaN;
@@ -166,17 +256,10 @@ int main(int argc, char **argv)
         ros::spinOnce();
 
         // remove this block comment (1/2)
+        std::vector<Position> traj = generate_trajectory(Position(x, y), Position(msg_target.point.x, msg_target.point.y), 
+                                                            average_speed, target_dt, use_cubic, use_spline);
 
         //// IMPLEMENT ////
-        if (use_cubic_spline)
-            {
-                trajectory = generate_full_trajectory(x, y, goal_x, goal_y, initial_x, initial_y);
-            }
-            else
-            {
-                trajectory = generate_straight_line_trajectory(x, y, goal_x, goal_y, initial_x, initial_y, look_ahead);
-            }
-        
         if (state == TAKEOFF)
         {   // Initial State
             // Disable Rotate
@@ -204,7 +287,7 @@ int main(int argc, char **argv)
         {   // reached hector's starting position, and trying to land. Can disable rotation.
             
         }
-
+	pub_traj.publish(msg_traj);
         // remove this block comment (2/2)
 
         if (verbose)
