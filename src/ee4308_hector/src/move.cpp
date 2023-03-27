@@ -149,7 +149,6 @@ double x_error = 0; // initial target is directly above
 double x_error_prev = x_error, x_error_sum = 0, x_error_derr = 0;
 double y_error = 0; // initial target is directly above 
 double y_error_prev = y_error, y_error_sum = 0, y_error_derr = 0;
-double a_prev = a, da = 0;
 // hector is initially stationary so there is no control signal at t=0
 cmd_lin_vel_x = 0, cmd_lin_vel_y = 0, cmd_lin_vel_z = 0, cmd_lin_vel_a = 0;
 double ux = 0, ux_prev = 0;
@@ -181,7 +180,7 @@ double pos_x_start = 0, pos_y_start = 0;
         prev_time += dt;
 
         // publish speeds
-        msg_cmd.linear.x = 0; //cmd_lin_vel_x;
+        msg_cmd.linear.x = 0;//cmd_lin_vel_x;
         msg_cmd.linear.y = cmd_lin_vel_y;
         msg_cmd.linear.z = cmd_lin_vel_z;
         msg_cmd.angular.z = cmd_lin_vel_a;
@@ -206,26 +205,21 @@ double pos_x_start = 0, pos_y_start = 0;
         // Start/stop rotating upon command
         cmd_lin_vel_a = rotate?yaw_rate:0;
 
-        // Transform coordinates of target x to robot frame
+        // Transform coordinates of target to robot frame
         // Assume negligible effect of pitch and roll
         /*
             Transformation matrix to convert from world frame to robot frame
-            [cos(da) -sin(da) -x]   [target_x]   [error_x]
-            [sin(da)  cos(da) -y] * [target_y] = [error_y]
-            [   0       0      1]   [   1    ]   [   1   ]
+            [ cos(da)  sin(da)]   [target_x - x]   [error_x]
+            [-sin(da)  cos(da)] * [target_y - y] = [error_y]
         */
-        // Compute the change in heading
-        if (a<0 && a_prev>=0) {
-            da = a + 2*M_PI - a_prev;
-        } else { 
-            da = a - a_prev;
-        }
-        a_prev = a;
+        
         // Coordinates of target in robot frame
-        double target_x_rbt, target_y_rbt;
-        target_x_rbt = cos(da)*target_x - sin(da)*target_y - x;
-        target_y_rbt = sin(da)*target_x + cos(da)*target_y - y;
-        ROS_INFO("target_x_rbt = %3.3lf, target_y_rbt = %3.3lf", target_x_rbt, target_y_rbt);
+        double target_x_rbt, target_y_rbt,relative_x, relative_y;
+        relative_x = target_x - x;
+        relative_y = target_y - y;
+        target_x_rbt = cos(a)*relative_x + sin(a)*relative_y;
+        target_y_rbt = -sin(a)*relative_x + cos(a)*relative_y;
+        //ROS_INFO("target_x_rbt = %3.3lf, target_y_rbt = %3.3lf", target_x_rbt, target_y_rbt);
 
         // PID controller for x axis
         x_error = target_x_rbt;

@@ -178,7 +178,7 @@ int main(int argc, char **argv)
             
             // State transition when the height is reached
             if (z>=height) {
-                //state = TURTLE;
+                state = TURTLE;
             }
         }
         else if (state == TURTLE)
@@ -189,8 +189,8 @@ int main(int argc, char **argv)
 
             // Set target to be predicted turtle pose
             msg_target.point.z = height;
-            msg_target.point.x = initial_x; //TODO
-            msg_target.point.y = initial_y; //TODO
+            msg_target.point.x = turtle_x; //TODO
+            msg_target.point.y = turtle_y; //TODO
             pub_target.publish(msg_target);
 
             // State transition when close enough to turtle
