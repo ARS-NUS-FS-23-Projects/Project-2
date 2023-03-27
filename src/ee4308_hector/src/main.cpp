@@ -194,7 +194,7 @@ int main(int argc, char **argv)
             pub_target.publish(msg_target);
 
             // State transition when close enough to turtle
-            if (close_enough) { //TODO
+            if (dist_euc(x, y, turtle_x, turtle_y) <= close_enough) {
                 state = GOAL;
             }
         }

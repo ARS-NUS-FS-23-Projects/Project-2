@@ -331,7 +331,7 @@ double pos_x_start = 0, pos_y_start = 0;
 
                 // write data to file
                 // time vs dist
-                // data_file_lin << prev_time << "\t" << 0 << std::endl;
+                data_file_lin << prev_time << "\t" << (y - pos_y_start) << std::endl;
             }   
         }
 
