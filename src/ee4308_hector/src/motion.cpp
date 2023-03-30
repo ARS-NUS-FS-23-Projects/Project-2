@@ -150,11 +150,11 @@ void cbGps(const sensor_msgs::NavSatFix::ConstPtr &msg)
     P_x = P_x - Kx * H * P_x;
 
     cv::Matx21d Ky = P_y * H.t() * (H * P_y * H.t() + V * r_gps_y * V.t()).inv();
-    Y = Y + Ky * (GPS(1) - Y(0));
+    Y = Y + Ky * (GPS(1) - Y(0)); // to change ?
     P_y = P_y - Ky * H * P_y;
 
     cv::Matx21d Kz = P_z * H.t() * (H * P_z * H.t() + V * r_gps_z * V.t()).inv();
-    Z = Z + Kz * (GPS(2) - Z(0));
+    Z = Z + Kz * (GPS(2) - Z(0)); // to change?
     P_z = P_z - Kz * H * P_z;
 }
 
