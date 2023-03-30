@@ -29,7 +29,7 @@ cv::Matx21d X = {0, 0}, Y = {0, 0}; // see intellisense. This is equivalent to c
 cv::Matx21d A = {0, 0};
 cv::Matx21d Z = {0, 0};
 cv::Matx22d P_x = cv::Matx22d::ones(), P_y = cv::Matx22d::zeros();
-cv::Matx22d P_a = cv::Matx22d::ones();
+cv::Matx22d P_a = cv::Matx22d::ones(); // to change
 cv::Matx22d P_z = cv::Matx22d::ones();
 double ua = NaN, ux = NaN, uy = NaN, uz = NaN;
 double qa, qx, qy, qz;
@@ -65,6 +65,7 @@ void cbImu(const sensor_msgs::Imu::ConstPtr &msg)
                       0, 1};
     cv::Matx22d Wy = {-0.5 * pow(imu_dt, 2) * sin(A(0)), -0.5 * pow(imu_dt, 2) * cos(A(0)),
                       -imu_dt * sin(A(0)), -imu_dt * cos(A(0))};
+                      //-imu_dt * cos(A(0)), imu_dt * sin(A(0))}; To change
 
     cv::Matx22d Fz = {1, imu_dt,
                       0, 1};
@@ -87,10 +88,10 @@ void cbImu(const sensor_msgs::Imu::ConstPtr &msg)
     Z = Fz * Z + Wz * Uz;
     A = Fa * A + Wa * ua;
 
-    P_x = Fx * P_x * Fx.t + Wx * Qxy * Wx.t;
-    P_y = Fy * P_y * Fy.t + Wy * Qxy * Wy.t;
-    P_z = Fz * P_z * Fz.t + Wz * qz * Wz.t;
-    P_a = Fa * P_a * Fa.t + Wa * qa * Wa.t;
+    P_x = Fx * P_x * Fx.t() + Wx * Qxy * Wx.t();
+    P_y = Fy * P_y * Fy.t() + Wy * Qxy * Wy.t();
+    P_z = Fz * P_z * Fz.t() + Wz * qz * Wz.t();
+    P_a = Fa * P_a * Fa.t() + Wa * qa * Wa.t();
 }
 
 // --------- GPS ----------
@@ -104,6 +105,7 @@ const double RAD_EQUATOR = 6378137;
 const double e2 = 1 - pow(RAD_POLAR, 2) / pow(RAD_EQUATOR, 2);
 double r_gps_x, r_gps_y, r_gps_z;
 cv::Matx12d H = {1, 0};
+cv::Matx<double, 1, 1> V = {1};
 void cbGps(const sensor_msgs::NavSatFix::ConstPtr &msg)
 {
     if (!ready)
@@ -118,7 +120,7 @@ void cbGps(const sensor_msgs::NavSatFix::ConstPtr &msg)
     lon *= DEG2RAD;
 
     // coordinates in ECEF frame
-    double N = a / sqrt(1 - e2 * pow(sin(lat), 2));
+    double N = RAD_EQUATOR / sqrt(1 - e2 * pow(sin(lat), 2));
     cv::Matx31d ECEF = {(N + alt) * cos(lat) * cos(lon),
                         (N + alt) * cos(lat) * sin(lon),
                         ((1 - e2) * N + alt) * sin(lat)};
@@ -134,7 +136,7 @@ void cbGps(const sensor_msgs::NavSatFix::ConstPtr &msg)
     cv::Matx33d Ren = {-sin(lat) * cos(lon), -sin(lon), -cos(lat) * cos(lon),
                        -sin(lat) * sin(lon), cos(lon), -cos(lat) * sin(lon),
                        cos(lat), 0, -sin(lat)};
-    cv::Matx31d NED = Ren.t * (ECEF - initial_ECEF);
+    cv::Matx31d NED = Ren.t() * (ECEF - initial_ECEF);
 
     // coordinates in world (gazebo) frame
     cv::Matx33d Rmn = {1, 0, 0,
@@ -143,15 +145,15 @@ void cbGps(const sensor_msgs::NavSatFix::ConstPtr &msg)
     GPS = Rmn * NED + initial_pos;
 
     // measurement updates
-    cv::Matx21d Kx = P_x * H.t * (H * P_x * H.t + r_gps_x).inv();
+    cv::Matx21d Kx = P_x * H.t() * (H * P_x * H.t() + V * r_gps_x * V.t()).inv();
     X = X + Kx * (GPS(0) - X(0));
     P_x = P_x - Kx * H * P_x;
 
-    cv::Matx21d Ky = P_y * H.t * (H * P_y * H.t + r_gps_y).inv();
+    cv::Matx21d Ky = P_y * H.t() * (H * P_y * H.t() + V * r_gps_y * V.t()).inv();
     Y = Y + Ky * (GPS(1) - Y(0));
     P_y = P_y - Ky * H * P_y;
 
-    cv::Matx21d Kz = P_z * H.t * (H * P_z * H.t + r_gps_z).inv();
+    cv::Matx21d Kz = P_z * H.t() * (H * P_z * H.t() + V * r_gps_z * V.t()).inv();
     Z = Z + Kz * (GPS(2) - Z(0));
     P_z = P_z - Kz * H * P_z;
 }
@@ -170,7 +172,7 @@ void cbMagnet(const geometry_msgs::Vector3Stamped::ConstPtr &msg)
     // measurement update
     double y = -atan2(my, mx);
 
-    cv::Matx21d Ka = P_a * H.t * (H * P_a * H.t + r_mgn_a).inv();
+    cv::Matx21d Ka = P_a * H.t() * (H * P_a * H.t() + V * r_mgn_a * V.t()).inv();
     A = A + Ka * (y - A(0));
     P_a = P_a - Ka * H * P_a;
 }
@@ -194,7 +196,7 @@ void cbBaro(const hector_uav_msgs::Altimeter::ConstPtr &msg)
     double bias = 1; // TODO
     cv::Matx13d Hbar = {1, 0, 1};
 
-    cv::Matx21d Kz_bar = P_z_hat * Hbar.t * (Hbar * P_z_hat * Hbar.t + r_bar_z).inv();
+    cv::Matx21d Kz_bar = P_z_hat * Hbar.t() * (Hbar * P_z_hat * Hbar.t() + r_bar_z).inv();
     Z = Z + Kz_bar * (z_bar - Z(0) - bias);
     P_z_hat = P_z_hat - Kz_bar * Hbar * P_z_hat;
 }
@@ -210,7 +212,7 @@ void cbSonar(const sensor_msgs::Range::ConstPtr &msg)
     z_snr = msg->range;
 
     // measurement update
-    cv::Matx21d Kz_snr = P_z * H.t * (H * P_z * H.t + r_snr_z).inv();
+    cv::Matx21d Kz_snr = P_z * H.t() * (H * P_z * H.t() + V * r_snr_z * V.t()).inv();
     Z = Z + Kz_snr * (z_snr - Z(0));
     P_z = P_z - Kz_snr * H * P_z;
 }
