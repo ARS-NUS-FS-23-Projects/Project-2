@@ -154,7 +154,9 @@ int main(int argc, char **argv)
     // --------- Main loop ----------
     ROS_INFO(" HMAIN : ===== BEGIN =====");
     // change the state to TUNING to tune PID
-    HectorState state = TUNING;//TAKEOFF;
+    HectorState state = TAKEOFF;
+    // x, y coordinates of hector at start of linear experiments
+    double expt_x, expt_y;
     bool targetHeightReached = false;
     ros::Rate rate(main_iter_rate);
     while (ros::ok() && nh.param("run", true))
@@ -273,13 +275,17 @@ int main(int argc, char **argv)
                     msg_rotate.data = false;
                     pub_rotate.publish(msg_rotate);
                 }
+                if (!targetHeightReached && z>=2) {
+                    expt_x = x;
+                    expt_y = y;
+                }
                 msg_target.point.z = height;
 
                 if (z>=2) targetHeightReached = true;
                 // Set target to be 2 units away
                 if (targetHeightReached) { // reached target height
-                    msg_target.point.x = initial_x;
-                    msg_target.point.y = initial_y + 2;
+                    msg_target.point.x = expt_x+2;
+                    msg_target.point.y = expt_y;
                 } else { // yet to reach target height
                     msg_target.point.x = initial_x;
                     msg_target.point.y = initial_y;

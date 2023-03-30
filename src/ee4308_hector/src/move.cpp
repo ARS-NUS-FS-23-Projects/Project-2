@@ -67,24 +67,33 @@ int main(int argc, char **argv)
     bool verbose;
     if (!nh.param("verbose_move", verbose, false))
         ROS_WARN(" HMOVE : Param verbose_move not found, set to false");
-    double Kp_lin;
-    if (!nh.param("Kp_lin", Kp_lin, 1.0))
-        ROS_WARN(" HMOVE : Param Kp_lin not found, set to 1.0");
-    double Ki_lin;
-    if (!nh.param("Ki_lin", Ki_lin, 0.0))
-        ROS_WARN(" HMOVE : Param Ki_lin not found, set to 0");
-    double Kd_lin;
-    if (!nh.param("Kd_lin", Kd_lin, 0.0))
-        ROS_WARN(" HMOVE : Param Kd_lin not found, set to 0");
+    double Kp_x;
+    if (!nh.param("Kp_x", Kp_x, 1.0))
+        ROS_WARN(" HMOVE : Param Kp_x not found, set to 1.0");
+    double Ki_x;
+    if (!nh.param("Ki_x", Ki_x, 0.0))
+        ROS_WARN(" HMOVE : Param Ki_x not found, set to 0");
+    double Kd_x;
+    if (!nh.param("Kd_x", Kd_x, 0.0))
+        ROS_WARN(" HMOVE : Param Kd_x not found, set to 0");
+    double Kp_y;
+    if (!nh.param("Kp_y", Kp_y, 1.0))
+        ROS_WARN(" HMOVE : Param Kp_y not found, set to 1.0");
+    double Ki_y;
+    if (!nh.param("Ki_y", Ki_y, 0.0))
+        ROS_WARN(" HMOVE : Param Ki_y not found, set to 0");
+    double Kd_y;
+    if (!nh.param("Kd_y", Kd_y, 0.0))
+        ROS_WARN(" HMOVE : Param Kd_y not found, set to 0");
     double Kp_z;
     if (!nh.param("Kp_z", Kp_z, 1.0))
         ROS_WARN(" HMOVE : Param Kp_z not found, set to 1.0");
     double Ki_z;
     if (!nh.param("Ki_z", Ki_z, 0.0))
-        ROS_WARN(" HMOVE : Param Ki_lin not found, set to 0");
+        ROS_WARN(" HMOVE : Param Ki_x not found, set to 0");
     double Kd_z;
     if (!nh.param("Kd_z", Kd_z, 0.0))
-        ROS_WARN(" HMOVE : Param Kd_lin not found, set to 0");
+        ROS_WARN(" HMOVE : Param Kd_x not found, set to 0");
     double yaw_rate;
     if (!nh.param("yaw_rate", yaw_rate, 0.5))
         ROS_WARN(" HMOVE : Param yaw_rate not found, set to 0.5");
@@ -180,7 +189,7 @@ double pos_x_start = 0, pos_y_start = 0;
         prev_time += dt;
 
         // publish speeds
-        msg_cmd.linear.x = 0;//cmd_lin_vel_x;
+        msg_cmd.linear.x = cmd_lin_vel_x;
         msg_cmd.linear.y = cmd_lin_vel_y;
         msg_cmd.linear.z = cmd_lin_vel_z;
         msg_cmd.angular.z = cmd_lin_vel_a;
@@ -226,7 +235,7 @@ double pos_x_start = 0, pos_y_start = 0;
         x_error_sum += x_error;
         x_error_derr = (x_error - x_error_prev) / dt;
         x_error_prev = x_error;
-        ux = Kp_lin*x_error + Ki_lin*x_error_sum + Kd_lin*x_error_derr;
+        ux = Kp_x*x_error + Ki_x*x_error_sum + Kd_x*x_error_derr;
         // Acceleration
         double acc_x = (ux - ux_prev) / dt;
 
@@ -240,7 +249,7 @@ double pos_x_start = 0, pos_y_start = 0;
         y_error_sum += y_error;
         y_error_derr = (y_error - y_error_prev) / dt;
         y_error_prev = y_error;
-        uy = Kp_lin*y_error + Ki_lin*y_error_sum + Kd_lin*y_error_derr;
+        uy = Kp_y*y_error + Ki_y*y_error_sum + Kd_y*y_error_derr;
         // Acceleration
         double acc_y = (uy - uy_prev) / dt;
 
@@ -282,7 +291,7 @@ double pos_x_start = 0, pos_y_start = 0;
             ROS_INFO("Orientation: %3.3f", a);
             ROS_INFO("Z = %3.3lf", z);
             // Start linear experiments only when hector has reached certain height
-            if (z>=2) {
+            if (z>=2 && !start_lin_expts) {
                 start_lin_expts = true;
                 ROS_INFO("Linear Experiments Start");
                 pos_x_start = x;
@@ -290,10 +299,10 @@ double pos_x_start = 0, pos_y_start = 0;
             }
             if (start_lin_expts) {
                 // Compute the rise time for x axis
-                if (x >= 0.20 + pos_x_start && !rt_x_start) {
+                if ((x >= 0.20 + pos_x_start) && !rt_x_start) {
                     rise_time_x_start = ros::Time::now().toSec();
                     rt_x_start = true;
-                } else if (x + pos_x_start >= 1.80 && !rt_x_end) {
+                } else if ((x >= 1.80 + pos_x_start) && !rt_x_end) {
                     rise_time_x_end = ros::Time::now().toSec();
                     rt_x_end = true;
                     rise_time_x = rise_time_x_end - rise_time_x_start;
@@ -307,10 +316,10 @@ double pos_x_start = 0, pos_y_start = 0;
                 ROS_INFO("Rise Time x = %3.3lf", rise_time_x);
 
                 // Compute the rise time for y axis
-                if (y >= 0.20 + pos_y_start && !rt_y_start) {
+                if ((y >= 0.20 + pos_y_start) && !rt_y_start) {
                     rise_time_y_start = ros::Time::now().toSec();
                     rt_y_start = true;
-                } else if (y >= 1.80 && !rt_y_end) {
+                } else if ((y >= 1.80 + pos_y_start) && !rt_y_end) {
                     rise_time_y_end = ros::Time::now().toSec();
                     rt_y_end = true;
                     rise_time_y = rise_time_y_end - rise_time_y_start;
@@ -325,7 +334,7 @@ double pos_x_start = 0, pos_y_start = 0;
 
                 // write data to file
                 // time vs dist
-                data_file_lin << prev_time << "\t" << (y - pos_y_start) << std::endl;
+                data_file_lin << prev_time << "\t" << (x - pos_x_start) << std::endl;
             }   
         }
 
