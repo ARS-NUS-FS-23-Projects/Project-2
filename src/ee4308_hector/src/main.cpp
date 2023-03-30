@@ -19,7 +19,8 @@ enum HectorState
     LAND,
     TURTLE,
     START,
-    GOAL
+    GOAL,
+    TUNING
 };
 std::string to_string(HectorState state)
 {
@@ -152,14 +153,16 @@ int main(int argc, char **argv)
 
     // --------- Main loop ----------
     ROS_INFO(" HMAIN : ===== BEGIN =====");
+    // change the state to TUNING to tune PID
     HectorState state = TAKEOFF;
+    // x, y coordinates of hector at start of linear experiments
+    double expt_x, expt_y;
+    bool targetHeightReached = false;
     ros::Rate rate(main_iter_rate);
     while (ros::ok() && nh.param("run", true))
     {
         // get topics
         ros::spinOnce();
-
-        /* // remove this block comment (1/2)
 
         //// IMPLEMENT ////
         
@@ -167,31 +170,130 @@ int main(int argc, char **argv)
         {   // Initial State
             // Disable Rotate
             msg_rotate.data = false;
-            pub_rotate.publish(msg_rotate)
+            pub_rotate.publish(msg_rotate);
 
-            // Enable Rotate when the height is reached
+            // Set target to be directly above
+            msg_target.point.z = height;
+            msg_target.point.x = initial_x;
+            msg_target.point.y = initial_y;
+            pub_target.publish(msg_target);
+            
+            // State transition when the height is reached
+            if (z>=height) {
+                state = TURTLE;
+            }
         }
         else if (state == TURTLE)
         {   // flying to turtlebot
-            
+            // Enable Rotate
+            msg_rotate.data = true;
+            pub_rotate.publish(msg_rotate);
+
+            // Set target to be predicted turtle pose
+            msg_target.point.z = height;
+            msg_target.point.x = turtle_x; //TODO
+            msg_target.point.y = turtle_y; //TODO
+            pub_target.publish(msg_target);
+
+            // State transition when close enough to turtle
+            if (dist_euc(x, y, turtle_x, turtle_y) <= close_enough) {
+                state = GOAL;
+            }
         }
         else if (state == START)
         {   // flying to hector's starting position
-            if (!nh.param("/turtle/run", false))
-            { // use this if else case to track when the turtle reaches the final goal
-                state = LAND;
+            // Enable Rotate
+            msg_rotate.data = true;
+            pub_rotate.publish(msg_rotate);
+
+            // Set target to be starting position
+            msg_target.point.z = height;
+            msg_target.point.x = initial_x;
+            msg_target.point.y = initial_y;
+            pub_target.publish(msg_target);
+
+            // State transition when close enough to starting position
+            if (dist_euc(x, y, initial_x, initial_y) <= close_enough) {
+                if (!nh.param("/turtle/run", false))
+                { // use this if else case to track when the turtle reaches the final goal
+                    state = LAND;
+                } else {
+                    state = TURTLE;
+                }
             }
         }
         else if (state == GOAL)
         {   // flying to goal
+            // Enable Rotate
+            msg_rotate.data = true;
+            pub_rotate.publish(msg_rotate);
             
+            // Set target to be goal
+            msg_target.point.z = height;
+            msg_target.point.x = goal_x;
+            msg_target.point.y = goal_y;
+            pub_target.publish(msg_target);
+
+            // State transition when close enough to goal
+            if (dist_euc(x, y, goal_x, goal_y) <= close_enough) {
+                state = START;
+            }
         }
         else if (state == LAND)
         {   // reached hector's starting position, and trying to land. Can disable rotation.
-            
+            // Disable Rotate
+            msg_rotate.data = false;
+            pub_rotate.publish(msg_rotate);
+            // Set target to be starting position
+            msg_target.point.z = initial_z;
+            msg_target.point.x = initial_x;
+            msg_target.point.y = initial_y;
+            pub_target.publish(msg_target);
+        }
+        else if (state == TUNING) {
+            // unreachable state used to tune the PID controllers
+            bool tuneVertical = false;
+            // tune z axis
+            if (tuneVertical) {
+                // Disable Rotate
+                msg_rotate.data = false;
+                pub_rotate.publish(msg_rotate);
+
+                // Set target to be directly above
+                msg_target.point.z = height;
+                msg_target.point.x = initial_x;
+                msg_target.point.y = initial_y;
+                pub_target.publish(msg_target);
+            } else {
+                // tune horizontal movement
+                if (!targetHeightReached) {
+                    // Disable Rotate
+                    msg_rotate.data = false;
+                    pub_rotate.publish(msg_rotate);
+                } else {
+                    // Enable Rotate
+                    msg_rotate.data = false;
+                    pub_rotate.publish(msg_rotate);
+                }
+                if (!targetHeightReached && z>=2) {
+                    expt_x = x;
+                    expt_y = y;
+                }
+                msg_target.point.z = height;
+
+                if (z>=2) targetHeightReached = true;
+                // Set target to be 2 units away
+                if (targetHeightReached) { // reached target height
+                    msg_target.point.x = expt_x+2;
+                    msg_target.point.y = expt_y;
+                } else { // yet to reach target height
+                    msg_target.point.x = initial_x;
+                    msg_target.point.y = initial_y;
+                }
+                pub_target.publish(msg_target);
+            }
         }
 
-        */ // remove this block comment (2/2)
 
         if (verbose)
             ROS_INFO_STREAM(" HMAIN : " << to_string(state));
