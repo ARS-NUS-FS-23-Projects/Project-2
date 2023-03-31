@@ -20,7 +20,8 @@ enum HectorState
     TURTLE,
     START,
     GOAL,
-    TUNING
+    PID,
+    CALIBRATION
 };
 std::string to_string(HectorState state)
 {
@@ -153,8 +154,9 @@ int main(int argc, char **argv)
 
     // --------- Main loop ----------
     ROS_INFO(" HMAIN : ===== BEGIN =====");
-    // change the state to TUNING to tune PID
-    HectorState state = TAKEOFF;
+    // change the state to PID to tune PID
+    // change the state to CALIBRATION to calibrate biases & variances
+    HectorState state = CALIBRATION; //TAKEOFF;
     // x, y coordinates of hector at start of linear experiments
     double expt_x, expt_y;
     bool targetHeightReached = false;
@@ -250,7 +252,7 @@ int main(int argc, char **argv)
             msg_target.point.y = initial_y;
             pub_target.publish(msg_target);
         }
-        else if (state == TUNING) {
+        else if (state == PID) {
             // unreachable state used to tune the PID controllers
             bool tuneVertical = false;
             // tune z axis
@@ -292,6 +294,9 @@ int main(int argc, char **argv)
                 }
                 pub_target.publish(msg_target);
             }
+        } else if (state == CALIBRATION) {
+            // unreachable state used to tune the biases and variances
+            // just by not publishing any messages, the Hector wont move
         }
 
 

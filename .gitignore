@@ -10,3 +10,6 @@
 PID_z_data.txt
 PID_lin_data.txt
 data.txt
+Baro_data.txt
+Magnet_data.txt
+Sonar_data.txt

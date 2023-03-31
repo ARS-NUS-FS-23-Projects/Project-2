@@ -13,15 +13,17 @@
 #include <std_srvs/Empty.h>                          // Service to calrbrate motors
 #include <opencv2/core/core.hpp>
 #include "common.hpp"
+#include <fstream>
 
 #define NaN std::numeric_limits<double>::quiet_NaN()
 
 // global parameters to be read from ROS PARAMs
-bool verbose, use_ground_truth, enable_baro, enable_magnet, enable_sonar, enable_gps;
+bool verbose, use_ground_truth, enable_baro, enable_magnet, enable_sonar, enable_gps, collect_data;
 
 // others
 bool ready = false; // signal to topics to begin
-
+// ------- Logging variables ----------
+std::ofstream data_file_baro, data_file_magnet, data_file_sonar;
 // --------- PREDICTION WITH IMU ----------
 const double G = 9.8;
 double prev_imu_t = 0;
@@ -29,7 +31,7 @@ cv::Matx21d X = {0, 0}, Y = {0, 0}; // see intellisense. This is equivalent to c
 cv::Matx21d A = {0, 0};
 cv::Matx21d Z = {0, 0};
 cv::Matx22d P_x = cv::Matx22d::ones(), P_y = cv::Matx22d::zeros();
-cv::Matx22d P_a = cv::Matx22d::ones(); // to change
+cv::Matx22d P_a = cv::Matx22d::ones(); 
 cv::Matx22d P_z = cv::Matx22d::ones();
 double ua = NaN, ux = NaN, uy = NaN, uz = NaN;
 double qa, qx, qy, qz;
@@ -65,7 +67,6 @@ void cbImu(const sensor_msgs::Imu::ConstPtr &msg)
                       0, 1};
     cv::Matx22d Wy = {-0.5 * pow(imu_dt, 2) * sin(A(0)), -0.5 * pow(imu_dt, 2) * cos(A(0)),
                       -imu_dt * sin(A(0)), -imu_dt * cos(A(0))};
-                      //-imu_dt * cos(A(0)), imu_dt * sin(A(0))}; To change
 
     cv::Matx22d Fz = {1, imu_dt,
                       0, 1};
@@ -150,11 +151,11 @@ void cbGps(const sensor_msgs::NavSatFix::ConstPtr &msg)
     P_x = P_x - Kx * H * P_x;
 
     cv::Matx21d Ky = P_y * H.t() * (H * P_y * H.t() + V * r_gps_y * V.t()).inv();
-    Y = Y + Ky * (GPS(1) - Y(0)); // to change ?
+    Y = Y + Ky * (GPS(1) - Y(0));
     P_y = P_y - Ky * H * P_y;
 
     cv::Matx21d Kz = P_z * H.t() * (H * P_z * H.t() + V * r_gps_z * V.t()).inv();
-    Z = Z + Kz * (GPS(2) - Z(0)); // to change?
+    Z = Z + Kz * (GPS(2) - Z(0));
     P_z = P_z - Kz * H * P_z;
 }
 
@@ -170,11 +171,14 @@ void cbMagnet(const geometry_msgs::Vector3Stamped::ConstPtr &msg)
     double my = msg->vector.y;
 
     // measurement update
-    double y = -atan2(my, mx);
+    double a_mgn = -atan2(my, mx);
 
     cv::Matx21d Ka = P_a * H.t() * (H * P_a * H.t() + V * r_mgn_a * V.t()).inv();
-    A = A + Ka * (y - A(0));
+    A = A + Ka * (a_mgn - A(0));
     P_a = P_a - Ka * H * P_a;
+
+    if (collect_data) 
+        data_file_magnet << a_mgn << std::endl;
 }
 
 // --------- Baro ----------
@@ -188,17 +192,20 @@ void cbBaro(const hector_uav_msgs::Altimeter::ConstPtr &msg)
     z_bar = msg->altitude;
 
     // augment covariance matrix
-    cv::Matxd P_z_hat = {P_z(0, 0), P_z(0, 1), 0,
+    cv::Matx33d P_z_hat = {P_z(0, 0), P_z(0, 1), 0,
                          P_z(1, 0), P_z(1, 1), 0,
                          0, 0, 1}; // TODO
 
     // measurement update
     double bias = 1; // TODO
     cv::Matx13d Hbar = {1, 0, 1};
-
+    /*
     cv::Matx21d Kz_bar = P_z_hat * Hbar.t() * (Hbar * P_z_hat * Hbar.t() + r_bar_z).inv();
     Z = Z + Kz_bar * (z_bar - Z(0) - bias);
     P_z_hat = P_z_hat - Kz_bar * Hbar * P_z_hat;
+    */
+    if (collect_data) 
+        data_file_baro << z_bar << std::endl;
 }
 
 // --------- Sonar ----------
@@ -215,6 +222,9 @@ void cbSonar(const sensor_msgs::Range::ConstPtr &msg)
     cv::Matx21d Kz_snr = P_z * H.t() * (H * P_z * H.t() + V * r_snr_z * V.t()).inv();
     Z = Z + Kz_snr * (z_snr - Z(0));
     P_z = P_z - Kz_snr * H * P_z;
+
+    if (collect_data) 
+        data_file_sonar << z_snr << std::endl;
 }
 
 // --------- GROUND TRUTH ----------
@@ -273,6 +283,8 @@ int main(int argc, char **argv)
         ROS_WARN("HMOTION: Param enable_sonar not found, set to true");
     if (!nh.param("enable_gps", enable_gps, true))
         ROS_WARN("HMOTION: Param enable_gps not found, set to true");
+    if (!nh.param("collect_data", collect_data, false))
+        ROS_WARN("HMOTION: Param collect_data not found, set to false");
 
     // --------- Subscribers ----------
     ros::Subscriber sub_true = nh.subscribe<nav_msgs::Odometry>("ground_truth/state", 1, &cbTrue);
@@ -319,6 +331,22 @@ int main(int argc, char **argv)
     else
         ROS_WARN("HMOTION: Gyro cannot be calibrated!");
 
+    // --------- Open file for logging bias & variances ----------
+    if (collect_data) {
+        // replace with local file directory
+        // file path as follows "/home/<user>/<project folder>/Baro_data.txt"
+        data_file_baro.open("/home/ubuntu2004/EE4308_Project2/Baro_data.txt");
+        if (data_file_baro.fail()) ROS_INFO("H Baro: File Open Failed");
+        else ROS_INFO("H Baro: File Open Success");
+        // file path as follows "/home/<user>/<project folder>/Magnet_data.txt"
+        data_file_magnet.open("/home/ubuntu2004/EE4308_Project2/Magnet_data.txt");
+        if (data_file_magnet.fail()) ROS_INFO("H Magnet: File Open Failed");
+        else ROS_INFO("H Magnet: File Open Success");
+        // file path as follows "/home/<user>/<project folder>/Sonar_data.txt"
+        data_file_sonar.open("/home/ubuntu2004/EE4308_Project2/Sonar_data.txt");
+        if (data_file_sonar.fail()) ROS_INFO("H Sonar: File Open Failed");
+        else ROS_INFO("H Sonar: File Open Success");
+    }
     // --------- Main loop ----------
 
     ros::Rate rate(motion_iter_rate);
@@ -376,6 +404,12 @@ int main(int argc, char **argv)
         rate.sleep();
     }
 
+    // close files
+    if (collect_data) {
+        data_file_baro.close();
+        data_file_magnet.close();
+        data_file_sonar.close();
+    }
     ROS_INFO("HMOTION: ===== END =====");
     return 0;
 }
