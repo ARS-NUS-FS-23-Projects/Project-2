@@ -230,6 +230,23 @@ double pos_x_start = 0, pos_y_start = 0;
         target_y_rbt = -sin(a)*relative_x + cos(a)*relative_y;
         //ROS_INFO("target_x_rbt = %3.3lf, target_y_rbt = %3.3lf", target_x_rbt, target_y_rbt);
 
+        // Compute relative size of x_error and y_error to determine saturation velocity for x and y
+        // relative size of x_error compared to y_error
+        double k, sat_vel_x, sat_vel_y;
+        if (target_y_rbt != 0) {
+            k = abs(target_x_rbt/target_y_rbt);
+            /*  total velocity need to be <= 2 m/s so sqrt(vel_x*vel_x + vel_y*vel_y) <= max_lin_vel
+            if error_x / error_y = k, then vel_x / vel_y = k
+            combining the 2 equations, we get max vel_y = max_lin_vel / sqrt(k*k+1) and max vel_x = k * vel_y 
+            */
+            sat_vel_y = max_lin_vel / sqrt(k*k + 1);
+            sat_vel_x = k * sat_vel_y;
+        } else {
+            // prevent division by 0 error when y error (target_y_rbt) is 0
+            sat_vel_y = 0;
+            sat_vel_x = max_lin_vel;
+        }
+
         // PID controller for x axis
         x_error = target_x_rbt;
         x_error_sum += x_error;
@@ -241,7 +258,7 @@ double pos_x_start = 0, pos_y_start = 0;
 
         // Velocity for x axis
         cmd_lin_vel_x = ux_prev + acc_x*dt;
-        cmd_lin_vel_x = sat(cmd_lin_vel_x, max_lin_vel); // saturate
+        cmd_lin_vel_x = sat(cmd_lin_vel_x, sat_vel_x); // saturate
         ux_prev =  cmd_lin_vel_x;
 
         // PID controller for y axis
@@ -255,7 +272,7 @@ double pos_x_start = 0, pos_y_start = 0;
 
         // Velocity for y axis
         cmd_lin_vel_y = uy_prev + acc_y*dt;
-        cmd_lin_vel_y = sat(cmd_lin_vel_y, max_lin_vel); // saturate
+        cmd_lin_vel_y = sat(cmd_lin_vel_y, sat_vel_y); // saturate
         uy_prev =  cmd_lin_vel_y;
 
         // verbose
