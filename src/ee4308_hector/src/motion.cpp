@@ -22,20 +22,29 @@ bool verbose, use_ground_truth, enable_baro, enable_magnet, enable_sonar, enable
 
 // others
 bool ready = false; // signal to topics to begin
-// ------- Logging variables ----------
+
+// logging variables
 std::ofstream data_file_baro, data_file_magnet, data_file_sonar;
-// --------- PREDICTION WITH IMU ----------
+
+// ----------------------------------------
+// PREDICTION WITH IMU
+// ----------------------------------------
 const double G = 9.8;
 double prev_imu_t = 0;
-cv::Matx21d X = {0, 0}, Y = {0, 0}; // see intellisense. This is equivalent to cv::Matx<double, 2, 1>
-cv::Matx21d A = {0, 0};
-cv::Matx21d Z = {0, 0};
-cv::Matx22d P_x = cv::Matx22d::ones(), P_y = cv::Matx22d::zeros();
-cv::Matx22d P_a = cv::Matx22d::ones(); 
-cv::Matx22d P_z = cv::Matx22d::ones();
-double ua = NaN, ux = NaN, uy = NaN, uz = NaN;
+cv::Matx21d X = {0, 0},
+            Y = {0, 0},
+            Z = {0, 0},
+            A = {0, 0}; // cv::Matx<double, 2, 1>
+cv::Matx22d P_x = cv::Matx22d::ones(),
+            P_y = cv::Matx22d::zeros(),
+            P_a = cv::Matx22d::ones(),
+            P_z = cv::Matx22d::ones();
+
+double ua = NaN,
+       ux = NaN,
+       uy = NaN,
+       uz = NaN;
 double qa, qx, qy, qz;
-// see https://docs.opencv.org/3.4/de/de1/classcv_1_1Matx.html
 
 void cbImu(const sensor_msgs::Imu::ConstPtr &msg)
 {
@@ -95,7 +104,9 @@ void cbImu(const sensor_msgs::Imu::ConstPtr &msg)
     P_a = Fa * P_a * Fa.t() + Wa * qa * Wa.t();
 }
 
-// --------- GPS ----------
+// ----------------------------------------
+// GPS CORRECTION
+// ----------------------------------------
 // https://docs.ros.org/en/api/sensor_msgs/html/msg/NavSatFix.html
 cv::Matx31d GPS = {NaN, NaN, NaN};
 cv::Matx31d initial_pos = {NaN, NaN, NaN}; // written below in main. no further action needed.
@@ -107,6 +118,7 @@ const double e2 = 1 - pow(RAD_POLAR, 2) / pow(RAD_EQUATOR, 2);
 double r_gps_x, r_gps_y, r_gps_z;
 cv::Matx12d H = {1, 0};
 cv::Matx<double, 1, 1> V = {1};
+
 void cbGps(const sensor_msgs::NavSatFix::ConstPtr &msg)
 {
     if (!ready)
@@ -159,9 +171,12 @@ void cbGps(const sensor_msgs::NavSatFix::ConstPtr &msg)
     P_z = P_z - Kz * H * P_z;
 }
 
-// --------- Magnetic ----------
+// ----------------------------------------
+// MAGNETOMETER CORRECTION
+// ----------------------------------------
 double a_mgn = NaN;
 double r_mgn_a;
+
 void cbMagnet(const geometry_msgs::Vector3Stamped::ConstPtr &msg)
 {
     if (!ready)
@@ -177,13 +192,22 @@ void cbMagnet(const geometry_msgs::Vector3Stamped::ConstPtr &msg)
     A = A + Ka * (a_mgn - A(0));
     P_a = P_a - Ka * H * P_a;
 
-    if (collect_data) 
+    if (collect_data)
         data_file_magnet << a_mgn << std::endl;
 }
 
-// --------- Baro ----------
+// ----------------------------------------
+// BAROMETER CORRECTION
+// ----------------------------------------
 double z_bar = NaN;
 double r_bar_z;
+double b_bar_init;
+double p_bar_z_init;
+cv::Matx31d Z_bar = {Z(0), Z(1), b_bar_init}; // augmented state vector
+cv::Matx33d P_z_bar = {P_z(0, 0), P_z(0, 1), 0,
+                       P_z(1, 0), P_z(1, 1), 0,
+                       0, 0, p_bar_z_init}; // augmented covariance matrix
+
 void cbBaro(const hector_uav_msgs::Altimeter::ConstPtr &msg)
 {
     if (!ready)
@@ -191,26 +215,41 @@ void cbBaro(const hector_uav_msgs::Altimeter::ConstPtr &msg)
 
     z_bar = msg->altitude;
 
-    // augment covariance matrix
-    cv::Matx33d P_z_hat = {P_z(0, 0), P_z(0, 1), 0,
-                         P_z(1, 0), P_z(1, 1), 0,
-                         0, 0, 1}; // TODO
+    // update augmented matrices (for measurement update)
+    Z_bar(0) = Z(0);
+    Z_bar(1) = Z(1);
+
+    P_z_bar(0, 0) = P_z(0, 0);
+    P_z_bar(0, 1) = P_z(0, 1);
+    P_z_bar(1, 0) = P_z(1, 0);
+    P_z_bar(1, 1) = P_z(1, 1);
 
     // measurement update
-    double bias = 1; // TODO
     cv::Matx13d Hbar = {1, 0, 1};
-    /*
-    cv::Matx21d Kz_bar = P_z_hat * Hbar.t() * (Hbar * P_z_hat * Hbar.t() + r_bar_z).inv();
-    Z = Z + Kz_bar * (z_bar - Z(0) - bias);
-    P_z_hat = P_z_hat - Kz_bar * Hbar * P_z_hat;
-    */
-    if (collect_data) 
+
+    cv::Matx31d Kz_bar = P_z_bar * Hbar.t() * (Hbar * P_z_bar * Hbar.t() + V * r_bar_z * V.t()).inv();
+    Z_bar = Z_bar + Kz_bar * (z_bar - (Z_bar(0) + Z_bar(2)));
+    P_z_bar = P_z_bar - Kz_bar * Hbar * P_z_bar;
+
+    // update unaugmented matrices (for prior update)
+    Z(0) = Z_bar(0);
+    Z(1) = Z_bar(1);
+
+    P_z(0, 0) = P_z_bar(0, 0);
+    P_z(0, 1) = P_z_bar(0, 1);
+    P_z(1, 0) = P_z_bar(1, 0);
+    P_z(1, 1) = P_z_bar(1, 1);
+
+    if (collect_data)
         data_file_baro << z_bar << std::endl;
 }
 
-// --------- Sonar ----------
+// ----------------------------------------
+// SONAR CORRECTION
+// ----------------------------------------
 double z_snr = NaN;
 double r_snr_z;
+
 void cbSonar(const sensor_msgs::Range::ConstPtr &msg)
 {
     if (!ready)
@@ -223,24 +262,30 @@ void cbSonar(const sensor_msgs::Range::ConstPtr &msg)
     Z = Z + Kz_snr * (z_snr - Z(0));
     P_z = P_z - Kz_snr * H * P_z;
 
-    if (collect_data) 
+    if (collect_data)
         data_file_sonar << z_snr << std::endl;
 }
 
-// --------- GROUND TRUTH ----------
+// ----------------------------------------
+// GROUND TRUTH
+// ----------------------------------------
 nav_msgs::Odometry msg_true;
+
 void cbTrue(const nav_msgs::Odometry::ConstPtr &msg)
 {
     msg_true = *msg;
 }
 
-// --------- MEASUREMENT UPDATE WITH GROUND TRUTH ----------
+// ----------------------------------------
+// MEASUREMENT UPDATE WITH GROUND TRUTH
+// ----------------------------------------
+
 int main(int argc, char **argv)
 {
     ros::init(argc, argv, "hector_motion");
     ros::NodeHandle nh;
 
-    // --------- parse parameters ----------
+    // --------- parameters ----------
     double motion_iter_rate;
     if (!nh.param("motion_iter_rate", motion_iter_rate, 50.0))
         ROS_WARN("HMOTION: Param motion_iter_rate not found, set to 50.0");
@@ -265,6 +310,10 @@ int main(int argc, char **argv)
         ROS_WARN("HMOTION: Param r_mgn_a not found, set to 1.0");
     if (!nh.param("r_bar_z", r_bar_z, 1.0))
         ROS_WARN("HMOTION: Param r_bar_z not found, set to 1.0");
+    if (!nh.param("b_bar_init", b_bar_init, 1000.0))
+        ROS_WARN("HMOTION: Param b_bar_init not found, set to 1000.0");
+    if (!nh.param("p_bar_z_init", p_bar_z_init, 1000.0))
+        ROS_WARN("HMOTION: Param p_bar_z_init not found, set to 1000.0");
     if (!nh.param("r_snr_z", r_snr_z, 1.0))
         ROS_WARN("HMOTION: Param r_snr_z not found, set to 1.0");
     if (!nh.param("qa", qa, 1.0))
@@ -286,7 +335,7 @@ int main(int argc, char **argv)
     if (!nh.param("collect_data", collect_data, false))
         ROS_WARN("HMOTION: Param collect_data not found, set to false");
 
-    // --------- Subscribers ----------
+    // --------- subscribers ----------
     ros::Subscriber sub_true = nh.subscribe<nav_msgs::Odometry>("ground_truth/state", 1, &cbTrue);
     ros::Subscriber sub_imu = nh.subscribe<sensor_msgs::Imu>("raw_imu", 1, &cbImu);
     ros::Subscriber sub_gps = nh.subscribe<sensor_msgs::NavSatFix>("fix", 1, &cbGps);
@@ -302,7 +351,7 @@ int main(int argc, char **argv)
     if (!enable_sonar)
         sub_sonar.shutdown();
 
-    // --------- Publishers ----------
+    // --------- publishers ----------
     ros::Publisher pub_pose = nh.advertise<geometry_msgs::PoseWithCovarianceStamped>("pose", 1, true);
     geometry_msgs::PoseWithCovarianceStamped msg_pose;
     msg_pose.header.frame_id = "world";                                               // for rviz
@@ -311,7 +360,7 @@ int main(int argc, char **argv)
     ros::Publisher pub_vel = nh.advertise<geometry_msgs::Twist>("velocity", 1, true); // publish velocity
     geometry_msgs::Twist msg_vel;
 
-    // --------- Wait for Topics ----------
+    // --------- wait for topics ---------
     ROS_INFO("HMOTION: Waiting for topics");
     while (ros::ok() && nh.param("run", true) && ((std::isnan(ux) && msg_true.header.seq == 0))) // wait for imu and truth only
         ros::spinOnce();                                                                         // update subscribers
@@ -322,7 +371,7 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    // --------- Calibrate Gyro service ----------
+    // --------- calibrate Gyro service ----------
     ROS_INFO("HMOTION: Calibrating Gyro...");
     ros::ServiceClient calibrate_gyro = nh.serviceClient<std_srvs::Empty>("raw_imu/calibrate");
     std_srvs::Empty calibrate_gyro_srv;
@@ -331,23 +380,31 @@ int main(int argc, char **argv)
     else
         ROS_WARN("HMOTION: Gyro cannot be calibrated!");
 
-    // --------- Open file for logging bias & variances ----------
-    if (collect_data) {
+    // --------- log bias & variances ----------
+    if (collect_data)
+    {
         // replace with local file directory
         // file path as follows "/home/<user>/<project folder>/Baro_data.txt"
         data_file_baro.open("/home/ubuntu2004/EE4308_Project2/Baro_data.txt");
-        if (data_file_baro.fail()) ROS_INFO("H Baro: File Open Failed");
-        else ROS_INFO("H Baro: File Open Success");
+        if (data_file_baro.fail())
+            ROS_INFO("H Baro: File Open Failed");
+        else
+            ROS_INFO("H Baro: File Open Success");
         // file path as follows "/home/<user>/<project folder>/Magnet_data.txt"
         data_file_magnet.open("/home/ubuntu2004/EE4308_Project2/Magnet_data.txt");
-        if (data_file_magnet.fail()) ROS_INFO("H Magnet: File Open Failed");
-        else ROS_INFO("H Magnet: File Open Success");
+        if (data_file_magnet.fail())
+            ROS_INFO("H Magnet: File Open Failed");
+        else
+            ROS_INFO("H Magnet: File Open Success");
         // file path as follows "/home/<user>/<project folder>/Sonar_data.txt"
         data_file_sonar.open("/home/ubuntu2004/EE4308_Project2/Sonar_data.txt");
-        if (data_file_sonar.fail()) ROS_INFO("H Sonar: File Open Failed");
-        else ROS_INFO("H Sonar: File Open Success");
+        if (data_file_sonar.fail())
+            ROS_INFO("H Sonar: File Open Failed");
+        else
+            ROS_INFO("H Sonar: File Open Success");
     }
-    // --------- Main loop ----------
+
+    // --------- main loop ----------
 
     ros::Rate rate(motion_iter_rate);
     ROS_INFO("HMOTION: ===== BEGIN =====");
@@ -356,7 +413,7 @@ int main(int argc, char **argv)
     {
         ros::spinOnce(); // update topics
 
-        // Verbose
+        // verbose
         if (verbose)
         {
             auto &tp = msg_true.pose.pose.position;
@@ -373,7 +430,7 @@ int main(int argc, char **argv)
             ROS_INFO("[HM] SONAR( ----- , ----- ,%7.3lf, ---- )", z_snr);
         }
 
-        //  Publish pose and vel
+        //  publish pose and vel
         if (use_ground_truth)
         {
             msg_pose.header.stamp = ros::Time::now();
@@ -405,7 +462,8 @@ int main(int argc, char **argv)
     }
 
     // close files
-    if (collect_data) {
+    if (collect_data)
+    {
         data_file_baro.close();
         data_file_magnet.close();
         data_file_sonar.close();

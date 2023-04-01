@@ -22,6 +22,8 @@ enable_magnet: true
 r_mgn_a: 1.0e-1
 enable_baro: true
 r_bar_z: 1.0e-1
+b_bar_init: 10
+p_bar_z_init: 10
 enable_sonar: true
 r_snr_z: 1.0e-1
 motion_iter_rate: 20
