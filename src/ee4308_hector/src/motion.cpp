@@ -176,7 +176,7 @@ void cbGps(const sensor_msgs::NavSatFix::ConstPtr &msg)
 // ----------------------------------------
 double a_mgn = NaN;
 double r_mgn_a;
-
+int magnet_cnt = 0;
 void cbMagnet(const geometry_msgs::Vector3Stamped::ConstPtr &msg)
 {
     if (!ready)
@@ -192,8 +192,13 @@ void cbMagnet(const geometry_msgs::Vector3Stamped::ConstPtr &msg)
     A = A + Ka * (a_mgn - A(0));
     P_a = P_a - Ka * H * P_a;
 
-    if (collect_data)
+    if (collect_data && magnet_cnt < 200) {
         data_file_magnet << a_mgn << std::endl;
+        magnet_cnt++;
+    }
+    if (magnet_cnt >= 200) {
+        ROS_INFO("Magnet data collection done");
+    }
 }
 
 // ----------------------------------------
@@ -207,7 +212,7 @@ cv::Matx31d Z_bar = {Z(0), Z(1), b_bar_init}; // augmented state vector
 cv::Matx33d P_z_bar = {P_z(0, 0), P_z(0, 1), 0,
                        P_z(1, 0), P_z(1, 1), 0,
                        0, 0, p_bar_z_init}; // augmented covariance matrix
-
+int baro_cnt = 0;
 void cbBaro(const hector_uav_msgs::Altimeter::ConstPtr &msg)
 {
     if (!ready)
@@ -240,8 +245,13 @@ void cbBaro(const hector_uav_msgs::Altimeter::ConstPtr &msg)
     P_z(1, 0) = P_z_bar(1, 0);
     P_z(1, 1) = P_z_bar(1, 1);
 
-    if (collect_data)
+    if (collect_data && baro_cnt < 200) {
         data_file_baro << z_bar << std::endl;
+        baro_cnt++;
+    }
+    if (baro_cnt >= 200) {
+        ROS_INFO("Baro data collection done");
+    }
 }
 
 // ----------------------------------------
@@ -249,7 +259,7 @@ void cbBaro(const hector_uav_msgs::Altimeter::ConstPtr &msg)
 // ----------------------------------------
 double z_snr = NaN;
 double r_snr_z;
-
+int sonar_cnt = 0;
 void cbSonar(const sensor_msgs::Range::ConstPtr &msg)
 {
     if (!ready)
@@ -262,8 +272,13 @@ void cbSonar(const sensor_msgs::Range::ConstPtr &msg)
     Z = Z + Kz_snr * (z_snr - Z(0));
     P_z = P_z - Kz_snr * H * P_z;
 
-    if (collect_data)
+    if (collect_data && sonar_cnt < 200) {
         data_file_sonar << z_snr << std::endl;
+        sonar_cnt++;
+    }
+    if (sonar_cnt >= 200) {
+        ROS_INFO("Sonar data collection done");
+    }
 }
 
 // ----------------------------------------
