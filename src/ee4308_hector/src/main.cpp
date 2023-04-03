@@ -42,7 +42,7 @@ std::string to_string(HectorState state)
     }
 }
 
-bool verbose;
+bool verbose, collect_data, tune_pid;
 double initial_x, initial_y, initial_z;
 double x = NaN, y = NaN, z = NaN, a = NaN;
 void cbHPose(const geometry_msgs::PoseWithCovarianceStamped::ConstPtr &msg)
@@ -105,6 +105,10 @@ int main(int argc, char **argv)
         ROS_WARN(" HMAIN : Param average_speed not found, set to 2.0");
     if (!nh.param("verbose_main", verbose, true))
         ROS_WARN(" HMAIN : Param verbose_main not found, set to false");
+    if (!nh.param("collect_data", collect_data, false))
+        ROS_WARN("HMAIN: Param collect_data not found, set to false");
+    if (!nh.param("tune_pid", tune_pid, false))
+        ROS_WARN("HMAIN: Param tune_pid not found, set to false");
     // get the final goal position of turtle
     std::string goal_str;
     double goal_x = NaN, goal_y = NaN;
@@ -154,9 +158,14 @@ int main(int argc, char **argv)
 
     // --------- Main loop ----------
     ROS_INFO(" HMAIN : ===== BEGIN =====");
-    // change the state to PID to tune PID
-    // change the state to CALIBRATION to calibrate biases & variances
-    HectorState state = CALIBRATION; //TAKEOFF;
+
+    HectorState state = TAKEOFF;
+    if (collect_data) {
+        state = CALIBRATION;
+    }
+    else if (tune_pid) {
+        state = PID;
+    }
     // x, y coordinates of hector at start of linear experiments
     double expt_x, expt_y;
     bool targetHeightReached = false;

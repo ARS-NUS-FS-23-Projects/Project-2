@@ -24,7 +24,7 @@ bool verbose, use_ground_truth, enable_baro, enable_magnet, enable_sonar, enable
 bool ready = false; // signal to topics to begin
 
 // logging variables
-std::ofstream data_file_baro, data_file_magnet, data_file_sonar;
+std::ofstream data_file_gps, data_file_baro, data_file_magnet, data_file_sonar;
 
 // ----------------------------------------
 // PREDICTION WITH IMU
@@ -118,6 +118,7 @@ const double e2 = 1 - pow(RAD_POLAR, 2) / pow(RAD_EQUATOR, 2);
 double r_gps_x, r_gps_y, r_gps_z;
 cv::Matx12d H = {1, 0};
 cv::Matx<double, 1, 1> V = {1};
+int gps_cnt = 0;
 
 void cbGps(const sensor_msgs::NavSatFix::ConstPtr &msg)
 {
@@ -169,6 +170,14 @@ void cbGps(const sensor_msgs::NavSatFix::ConstPtr &msg)
     cv::Matx21d Kz = P_z * H.t() * (H * P_z * H.t() + V * r_gps_z * V.t()).inv();
     Z = Z + Kz * (GPS(2) - Z(0));
     P_z = P_z - Kz * H * P_z;
+
+    if (collect_data && gps_cnt < 200) {
+    data_file_gps << GPS(0) << "," << GPS(1) << "," << GPS(2) << std::endl;
+    gps_cnt++;
+    }
+    if (gps_cnt >= 200) {
+        ROS_INFO("GPS data collection done");
+    }
 }
 
 // ----------------------------------------
@@ -177,6 +186,7 @@ void cbGps(const sensor_msgs::NavSatFix::ConstPtr &msg)
 double a_mgn = NaN;
 double r_mgn_a;
 int magnet_cnt = 0;
+
 void cbMagnet(const geometry_msgs::Vector3Stamped::ConstPtr &msg)
 {
     if (!ready)
@@ -186,7 +196,7 @@ void cbMagnet(const geometry_msgs::Vector3Stamped::ConstPtr &msg)
     double my = msg->vector.y;
 
     // measurement update
-    double a_mgn = -atan2(my, mx);
+    a_mgn = -atan2(my, mx);
 
     cv::Matx21d Ka = P_a * H.t() * (H * P_a * H.t() + V * r_mgn_a * V.t()).inv();
     A = A + Ka * (a_mgn - A(0));
@@ -213,6 +223,7 @@ cv::Matx33d P_z_bar = {P_z(0, 0), P_z(0, 1), 0,
                        P_z(1, 0), P_z(1, 1), 0,
                        0, 0, p_bar_z_init}; // augmented covariance matrix
 int baro_cnt = 0;
+
 void cbBaro(const hector_uav_msgs::Altimeter::ConstPtr &msg)
 {
     if (!ready)
@@ -260,6 +271,7 @@ void cbBaro(const hector_uav_msgs::Altimeter::ConstPtr &msg)
 double z_snr = NaN;
 double r_snr_z;
 int sonar_cnt = 0;
+
 void cbSonar(const sensor_msgs::Range::ConstPtr &msg)
 {
     if (!ready)
@@ -294,7 +306,6 @@ void cbTrue(const nav_msgs::Odometry::ConstPtr &msg)
 // ----------------------------------------
 // MEASUREMENT UPDATE WITH GROUND TRUTH
 // ----------------------------------------
-
 int main(int argc, char **argv)
 {
     ros::init(argc, argv, "hector_motion");
@@ -399,20 +410,26 @@ int main(int argc, char **argv)
     if (collect_data)
     {
         // replace with local file directory
+        // file path as follows "/home/<user>/<project folder>/GPS_data.txt"
+        data_file_gps.open("/home/pbreuer/ROS1/ee4308/Project-2/GPS_data.txt");
+        if (data_file_gps.fail())
+            ROS_INFO("H GPS: File Open Failed");
+        else
+            ROS_INFO("H GPS: File Open Success");   
         // file path as follows "/home/<user>/<project folder>/Baro_data.txt"
-        data_file_baro.open("/home/ubuntu2004/EE4308_Project2/Baro_data.txt");
+        data_file_baro.open("/home/pbreuer/ROS1/ee4308/Project-2/Baro_data.txt");
         if (data_file_baro.fail())
             ROS_INFO("H Baro: File Open Failed");
         else
             ROS_INFO("H Baro: File Open Success");
         // file path as follows "/home/<user>/<project folder>/Magnet_data.txt"
-        data_file_magnet.open("/home/ubuntu2004/EE4308_Project2/Magnet_data.txt");
+        data_file_magnet.open("/home/pbreuer/ROS1/ee4308/Project-2/Magnet_data.txt");
         if (data_file_magnet.fail())
             ROS_INFO("H Magnet: File Open Failed");
         else
             ROS_INFO("H Magnet: File Open Success");
         // file path as follows "/home/<user>/<project folder>/Sonar_data.txt"
-        data_file_sonar.open("/home/ubuntu2004/EE4308_Project2/Sonar_data.txt");
+        data_file_sonar.open("/home/pbreuer/ROS1/ee4308/Project-2/Sonar_data.txt");
         if (data_file_sonar.fail())
             ROS_INFO("H Sonar: File Open Failed");
         else
@@ -479,6 +496,7 @@ int main(int argc, char **argv)
     // close files
     if (collect_data)
     {
+        data_file_gps.close();
         data_file_baro.close();
         data_file_magnet.close();
         data_file_sonar.close();
