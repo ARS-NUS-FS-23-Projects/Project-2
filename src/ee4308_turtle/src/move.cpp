@@ -242,9 +242,12 @@ int main(int argc, char **argv)
                 ROS_INFO(" TMOVE :  FV(%6.3f) AV(%6.3f)", cmd_lin_vel, cmd_ang_vel);
             }
             // write data to file
+            /*
             data_file << ros::Time::now().toSec() << "\t" << dist_euc(pos_rbt.x, pos_rbt.y, init_rbt_x, init_rbt_y) << "\t" 
                     << ((ang_rbt>0)?(ang_rbt-2*M_PI):(ang_rbt)) << std::endl;
 
+            */
+            
             // wait for rate
             rate.sleep();
         }

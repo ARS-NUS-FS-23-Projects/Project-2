@@ -72,6 +72,12 @@ void cbHVel(const geometry_msgs::Twist::ConstPtr &msg)
     vz = msg->linear.z;
     va = msg->angular.z;
 }
+double turtle_traj_x = NaN, turtle_traj_y = NaN;
+void cbTTraj(const geometry_msgs::PoseStamped::ConstPtr &msg)
+{
+    turtle_traj_x = msg->pose.position.x;
+    turtle_traj_y = msg->pose.position.y;
+}
 
 int main(int argc, char **argv)
 {
@@ -136,6 +142,7 @@ int main(int argc, char **argv)
     ros::Subscriber sub_hpose = nh.subscribe("pose", 1, &cbHPose);
     ros::Subscriber sub_tpose = nh.subscribe("/turtle/pose", 1, &cbTPose);
     ros::Subscriber sub_hvel = nh.subscribe("velocity", 1, &cbHVel);
+    ros::Subscriber sub_ttraj = nh.subscribe("/turtle/trajectory", 1, &cbTTraj);
 
     // --------- Publishers ----------
     ros::Publisher pub_target = nh.advertise<geometry_msgs::PointStamped>("target", 1, true);
