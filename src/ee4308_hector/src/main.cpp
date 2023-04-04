@@ -72,11 +72,11 @@ void cbHVel(const geometry_msgs::Twist::ConstPtr &msg)
     vz = msg->linear.z;
     va = msg->angular.z;
 }
-double turtle_traj_x = NaN, turtle_traj_y = NaN;
-void cbTTraj(const geometry_msgs::PoseStamped::ConstPtr &msg)
-{
-    turtle_traj_x = msg->pose.position.x;
-    turtle_traj_y = msg->pose.position.y;
+nav_msgs::Path turtle_traj;
+void cbTTraj(const nav_msgs::Path::ConstPtr &msg)
+{   
+    turtle_traj = *msg;
+    //turtle_traj.poses.
 }
 
 int main(int argc, char **argv)
