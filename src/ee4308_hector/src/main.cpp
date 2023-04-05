@@ -387,7 +387,7 @@ int main(int argc, char **argv)
         }
         
         
-	if (state != TAKEOFF && state != LAND) {                        // trajectory no required during take off and landing
+	if (state != TAKEOFF && state != LAND && state != TUNING) {                        // trajectory no required during take off and landing
             std::vector<Position> traj = generate_trajectory(Position(x, y), Position(msg_target.point.x, msg_target.point.y), 
                                                             average_speed, target_dt, cubic_trajectory, enable_spline);
 

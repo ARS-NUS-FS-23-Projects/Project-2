@@ -40,18 +40,6 @@ int main(int argc, char **argv)
     std::ofstream turtle_vel_file;
     // replace with local file directory
     // file path as follows "/home/<user>/<project folder>/turtle_vel_data.txt"
-    turtle_vel_file.open("/home/khin/project2/data.txt");
-    if (turtle_vel_file.fail()) ROS_INFO("T Vel: File Open Failed");
-    else ROS_INFO("T Vel: File Open Success");
-
-    // setup variables
-    double dt;
-    double prev_time = ros::Time::now().toSec();
-
-    //data file to log velocity of turtle bot
-    std::ofstream turtle_vel_file;
-    // replace with local file directory
-    // file path as follows "/home/<user>/<project folder>/turtle_vel_data.txt"
     turtle_vel_file.open("/home/ubuntu2004/EE4308_Project2/turtle_vel_data.txt");
     if (turtle_vel_file.fail()) ROS_INFO("T Vel: File Open Failed");
     else ROS_INFO("T Vel: File Open Success");
@@ -114,10 +102,6 @@ int main(int argc, char **argv)
             dt = ros::Time::now().toSec() - prev_time;
             prev_time += dt;
 
-            //update time
-            dt = ros::Time::now().toSec() - prev_time;
-            prev_time += dt;
-
 
             // publish pose
             pub_pose.publish(pose_rbt);
@@ -133,9 +117,6 @@ int main(int argc, char **argv)
                          pose_rbt.pose.position.x, pose_rbt.pose.position.y, atan2(siny_cosp, cosy_cosp),
                          msg_odom.twist.twist.linear.x, msg_odom.twist.twist.angular.z);
             }
-            // log velocity of turtle bot
-            turtle_vel_file << prev_time << "\t" << msg_odom.twist.twist.linear.x << std::endl;
-            
             // log velocity of turtle bot
             turtle_vel_file << prev_time << "\t" << msg_odom.twist.twist.linear.x << std::endl;
             
