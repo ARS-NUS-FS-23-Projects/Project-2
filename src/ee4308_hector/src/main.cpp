@@ -165,7 +165,6 @@ int main(int argc, char **argv)
     std::vector<Position> trajectory;
     bool targetHeightReached = false;
     ros::Rate rate(main_iter_rate);
-    std::vector<Position> trajectory;
     double target_x_prev = 0, target_y_prev = 0;
     while (ros::ok() && nh.param("run", true))
     {
@@ -183,7 +182,7 @@ int main(int argc, char **argv)
             msg_target.point.z = height;
             msg_target.point.x = initial_x;
             msg_target.point.y = initial_y;
-            //pub_target.publish(msg_target);
+            pub_target.publish(msg_target);
             
             // State transition when the height is reached
             if (z>=height) {
@@ -195,11 +194,12 @@ int main(int argc, char **argv)
             // Enable Rotate
             msg_rotate.data = true;
             pub_rotate.publish(msg_rotate);
-
+	Position look_ahead_pos = trajectory[std::min(int (trajectory.size() - 1), int(look_ahead / target_dt))];
             // Set target to be predicted turtle pose
             msg_target.point.z = height;
-            msg_target.point.x = turtle_x; //TODO
-            msg_target.point.y = turtle_y; //TODO
+            msg_target.point.x = look_ahead_pos.x; //TODO
+            msg_target.point.y = look_ahead_pos.y; //TODO
+
             //pub_target.publish(msg_target);
 
             // State transition when close enough to turtle
@@ -302,11 +302,14 @@ int main(int argc, char **argv)
         }
         
 	    if (state != TAKEOFF && state != LAND && state != TUNING) {    // trajectory not required during take off and landing
-            if (!(target_x_prev == msg_target.point.x && target_y_prev == msg_target.y)) {
+            if (!(target_x_prev == msg_target.point.x && target_y_prev == msg_target.point.y)) {
                 trajectory.clear();
                 // different targets, replan
                 trajectory = generate_trajectory(Position(x, y), Position(msg_target.point.x, msg_target.point.y), 
                                                             average_speed, target_dt, cubic_trajectory, enable_spline);
+            target_x_prev = msg_target.point.x;
+            target_y_prev = msg_target.point.y; //update previous target
+                                                            
             }
             // publish trajectroy to trajectory topic
             msg_traj.poses.clear();
@@ -317,7 +320,7 @@ int main(int argc, char **argv)
                 msg_traj.poses.back().pose.position.y = pos.y;
                 msg_traj.poses.back().pose.position.z = height;
             }
-            Position look_ahead_pos = traj[std::min(int (traj.size() - 1), int(look_ahead / target_dt))];
+            Position look_ahead_pos = trajectory[std::min(int (trajectory.size() - 1), int(look_ahead / target_dt))];
             msg_target.point.x = look_ahead_pos.x;              // update target to the look ahead point
             msg_target.point.y = look_ahead_pos.y;              // update target to the look ahead point
             msg_target.point.z = height; 
