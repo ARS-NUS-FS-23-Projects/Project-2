@@ -49,6 +49,7 @@ bool cubic_trajectory;
 bool verbose;
 double initial_x, initial_y, initial_z;
 double x = NaN, y = NaN, z = NaN, a = NaN;
+
 void cbHPose(const geometry_msgs::PoseWithCovarianceStamped::ConstPtr &msg)
 {
     auto &p = msg->pose.pose.position;
@@ -161,6 +162,7 @@ int main(int argc, char **argv)
     HectorState state = TAKEOFF;
     // x, y coordinates of hector at start of linear experiments
     double expt_x, expt_y;
+    std::vector<Position> trajectory;
     bool targetHeightReached = false;
     ros::Rate rate(main_iter_rate);
     while (ros::ok() && nh.param("run", true))
@@ -297,7 +299,7 @@ int main(int argc, char **argv)
             }
         }
         
-        
+        trajectory.clear();
 	if (state != TAKEOFF && state != LAND && state != TUNING) {                        // trajectory not required during take off and landing
             std::vector<Position> traj = generate_trajectory(Position(x, y), Position(msg_target.point.x, msg_target.point.y), 
                                                             average_speed, target_dt, cubic_trajectory, enable_spline);
