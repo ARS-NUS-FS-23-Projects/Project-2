@@ -165,6 +165,8 @@ int main(int argc, char **argv)
     std::vector<Position> trajectory;
     bool targetHeightReached = false;
     ros::Rate rate(main_iter_rate);
+    std::vector<Position> trajectory;
+    double target_x_prev = 0, target_y_prev = 0;
     while (ros::ok() && nh.param("run", true))
     {
         // get topics
@@ -299,14 +301,16 @@ int main(int argc, char **argv)
             }
         }
         
-        trajectory.clear();
-	if (state != TAKEOFF && state != LAND && state != TUNING) {                        // trajectory not required during take off and landing
-            std::vector<Position> traj = generate_trajectory(Position(x, y), Position(msg_target.point.x, msg_target.point.y), 
+	    if (state != TAKEOFF && state != LAND && state != TUNING) {    // trajectory not required during take off and landing
+            if (!(target_x_prev == msg_target.point.x && target_y_prev == msg_target.y)) {
+                trajectory.clear();
+                // different targets, replan
+                trajectory = generate_trajectory(Position(x, y), Position(msg_target.point.x, msg_target.point.y), 
                                                             average_speed, target_dt, cubic_trajectory, enable_spline);
-
+            }
             // publish trajectroy to trajectory topic
             msg_traj.poses.clear();
-            for (Position &pos : traj) {
+            for (Position &pos : trajectory) {
 
                 msg_traj.poses.push_back(geometry_msgs::PoseStamped()); // insert a posestamped initialised to all 0
                 msg_traj.poses.back().pose.position.x = pos.x;
@@ -318,16 +322,9 @@ int main(int argc, char **argv)
             msg_target.point.y = look_ahead_pos.y;              // update target to the look ahead point
             msg_target.point.z = height; 
 
-        } else {
-
-            msg_traj.poses.push_back(geometry_msgs::PoseStamped()); // insert a posestamped initialised to all 0
-            msg_traj.poses.back().pose.position.x = msg_target.point.x;
-            msg_traj.poses.back().pose.position.y = msg_target.point.y;
-            msg_traj.poses.back().pose.position.z = height;
-        }
-        
-        pub_target.publish(msg_target);
-        pub_traj.publish(msg_traj);
+            pub_target.publish(msg_target);
+            pub_traj.publish(msg_traj);
+        } 
 
 	
 	
