@@ -112,6 +112,12 @@ int main(int argc, char **argv)
     int spline_type;
     if (!nh.param("spline_type", spline_type, 0))
         ROS_WARN(" TMAIN : Param spline_type not found, set to 0 (none)");
+     bool use_cubic;
+    if (!nh.param("use_cubic", use_cubic, true))
+        ROS_WARN(" TMAIN : Param use_cubic not found, set to true");
+     bool use_euc;
+    if (!nh.param("use_cubic", use_euc, true))
+        ROS_WARN(" TMAIN : Param use_euc not found, set to true");
     // print out the parameters
     ROS_INFO(" TMAIN : Goals[%s], Grid[%.2f,%.2f to %.2f,%.2f]  CloseEnuf:%f  TgtDt:%f  AvgSpd:%f  CellSize:%f  InfMskRad:%f  LOThrsh:%d  LOCap:%d",
              goal_str.c_str(), pos_min.x, pos_min.y, pos_max.x, pos_max.y, close_enough, target_dt, average_speed, cell_size, inflation_radius, log_odds_thresh, log_odds_cap);
@@ -254,22 +260,19 @@ int main(int argc, char **argv)
                     // doing the following manner results in the front of trajectory being the goal, and the back being close to the rbt position
                     trajectory.clear();
                     for (int m = 1; m < post_process_path.size(); ++m)
-                    {
-                        Position &turn_pt_next = post_process_path[m - 1];
-                        Position &turn_pt_cur = post_process_path[m];
-                        std::vector<Position> traj;
-                        if (spline_type == 0)
+                {
+                    Position &turn_pt_next = post_process_path[m - 1];
+                    Position &turn_pt_cur = post_process_path[m];
+		    std::vector<Position> traj;
+		    if (spline_type == 0)
                             traj = generate_trajectory_no_spline(turn_pt_next, turn_pt_cur, average_speed, target_dt, grid);
-                        else  if (spline_type == 3)
-                            traj = generate_trajectory_cubic(turn_pt_next, turn_pt_cur, average_speed, target_dt, grid);
-                        else
-                            traj = generate_trajectory_quintic(turn_pt_next, turn_pt_cur, average_speed, target_dt, grid);
-
-                        for (Position &pos_tgt : traj)
-                        {
-                            trajectory.push_back(pos_tgt);
-                        }
+                    else  if (spline_type == 3)
+                            traj = generate_trajectory_spline(turn_pt_next, turn_pt_cur, average_speed, target_dt, grid, use_cubic);
+                    for (Position &pos_tgt : traj)
+                    {
+                        trajectory.push_back(pos_tgt);
                     }
+                }
 
                     if (verbose)
                         ROS_INFO(" TMAIN : Trajectory generation complete");
