@@ -189,6 +189,7 @@ int main(int argc, char **argv)
     int turtle_idx = 0; // turtle trajectory index
     Position predicted_turtle_pose;
     Position look_ahead_pos; // next intermediate waypoint for hector trajectory
+    int turtle_prediction_counter = 0; // counter to keep track when update turtlebots's predicted position 
     while (ros::ok() && nh.param("run", true))
     {
         // get topics
@@ -225,14 +226,15 @@ int main(int argc, char **argv)
                 turtle_idx = int(turtle_path->poses.size() - 1);
                 if (turtle_idx > int(look_ahead / turtle_dt)) // choose a point that the turtle is going to be at after look_ahead seconds
                     turtle_idx -= int(look_ahead / turtle_dt);
-            } else if (dist_euc(predicted_turtle_pose, Position(turtle_x, turtle_y))>close_enough ||
-                (dist_euc(predicted_turtle_pose, Position(x, y)) <= close_enough) 
-                    && (dist_euc(x, y, turtle_x, turtle_y) > close_enough)) {
-                // if turtle is far from the predicted position 
-                // or if turtle is far from hector but hector is close to predicted_position
-                // set predicted position to further ahead
-                if (turtle_idx > int(look_ahead / turtle_dt))
-                    turtle_idx -= int(look_ahead / turtle_dt);
+            } else if (turtle_prediction_counter == int(turtle_dt / target_dt)) {
+                // forward the prediction in subsequent timesteps    
+                if (turtle_idx > 0)
+                    turtle_idx--;
+                // reset counter
+                turtle_prediction_counter = 0;
+            } else {
+                //increment counter
+                turtle_prediction_counter++;
             }
 
             // get the look ahead pose of turtle
