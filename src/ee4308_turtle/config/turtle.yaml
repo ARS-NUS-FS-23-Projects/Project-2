@@ -9,7 +9,7 @@ log_odds_thresh: 10 # this should be smaller than log_odds_cap
 log_odds_cap: 20
 main_iter_rate: 25 
 spline_type: 3 # 0 for no spline, 3 for spline, the use_cubic to determine ccubic or quintic
-use_cubic: false # true for cibic false for quintic
+use_cubic: true # true for cibic false for quintic
 
 # motion
 verbose_motion: false

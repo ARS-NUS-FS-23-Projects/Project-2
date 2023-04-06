@@ -43,7 +43,8 @@ std::string to_string(HectorState state)
     }
 }
 
-double target_dt;
+double look_ahead;
+double turtle_dt;
 bool enable_spline;
 bool cubic_trajectory;
 bool verbose;
@@ -78,11 +79,14 @@ void cbHVel(const geometry_msgs::Twist::ConstPtr &msg)
     vz = msg->linear.z;
     va = msg->angular.z;
 }
-nav_msgs::Path turtle_traj;
+
+// get the path of the turtle
+nav_msgs::Path::ConstPtr turtle_path = nullptr;
+bool is_new_turtle_path = false;
 void cbTTraj(const nav_msgs::Path::ConstPtr &msg)
 {   
-    turtle_traj = *msg;
-    //turtle_traj.poses.
+    if (turtle_path != msg) is_new_turtle_path = true;
+    turtle_path = msg;
 }
 
 int main(int argc, char **argv)
@@ -105,7 +109,7 @@ int main(int argc, char **argv)
     double height;
     if (!nh.param("height", height, 2.0))
         ROS_WARN(" HMAIN : Param initial_z not found, set to 5");
-    double look_ahead;
+    // look ahead changed to global variable
     if (!nh.param("look_ahead", look_ahead, 1.0))
         ROS_WARN(" HMAIN : Param look_ahead not found, set to 1");
     double close_enough;
@@ -116,6 +120,12 @@ int main(int argc, char **argv)
         ROS_WARN(" HMAIN : Param average_speed not found, set to 2.0");
     if (!nh.param("verbose_main", verbose, true))
         ROS_WARN(" HMAIN : Param verbose_main not found, set to false");
+    double target_dt;
+    if (!nh.param("target_dt", target_dt, 0.025))
+            ROS_WARN(" TMAIN : Param target_dt not found, set to 0.025");
+    if (!nh.param("turtle_dt", turtle_dt, 0.04))
+            ROS_WARN(" TMAIN : Param turtle_dt not found, set to 0.04");
+
     // get the final goal position of turtle
     std::string goal_str;
     double goal_x = NaN, goal_y = NaN;
@@ -169,10 +179,15 @@ int main(int argc, char **argv)
     HectorState state = TAKEOFF;
     // x, y coordinates of hector at start of linear experiments
     double expt_x, expt_y;
-    std::vector<Position> trajectory;
+    std::vector<Position> trajectory = {};
     bool targetHeightReached = false;
     ros::Rate rate(main_iter_rate);
     double target_x_prev = 0, target_y_prev = 0;
+    int target_idx = 0; // index of trajectory for hector
+    bool replaned = true;
+    int turtle_idx = 0; // turtle trajectory index
+    Position predicted_turtle_pose;
+    Position look_ahead_pos; // next intermediate waypoint for hector trajectory
     while (ros::ok() && nh.param("run", true))
     {
         // get topics
@@ -201,14 +216,31 @@ int main(int argc, char **argv)
             // Enable Rotate
             msg_rotate.data = true;
             pub_rotate.publish(msg_rotate);
-            //replace trajectory below with turtletrajectory
-	Position look_ahead_pos =trajectory [std::min(int (trajectory.size() - 1), int(look_ahead / target_dt))];
+
+            // new trajectory from turtle
+            if (is_new_turtle_path) {
+                is_new_turtle_path = false;
+                // smaller indexes are nearer the goal, larger indexes are nearer the turtle
+                turtle_idx = int(turtle_path->poses.size() - 1);
+                if (turtle_idx > int(look_ahead / turtle_dt)) // choose a point that the turtle is going to be at after look_ahead seconds
+                    turtle_idx -= int(look_ahead / turtle_dt);
+            } else if (dist_euc(predicted_turtle_pose, Position(turtle_x, turtle_y))>close_enough) {
+                // if turtle is far from the predicted position, set predicted position to further ahead
+                if (turtle_idx > int(look_ahead / turtle_dt))
+                    turtle_idx -= int(look_ahead / turtle_dt);
+            }
+
+            // get the look ahead pose of turtle
+            geometry_msgs::PoseStamped turtle_look_ahead_pose;
+            turtle_look_ahead_pose = turtle_path->poses[turtle_idx];
+            predicted_turtle_pose = Position(turtle_look_ahead_pose.pose.position.x, turtle_look_ahead_pose.pose.position.y);
+
             // Set target to be predicted turtle pose
             msg_target.point.z = height;
-            msg_target.point.x = look_ahead_pos.x; //TODO
-            msg_target.point.y = look_ahead_pos.y; //TODO
+            msg_target.point.x = predicted_turtle_pose.x;
+            msg_target.point.y = predicted_turtle_pose.y;
 
-            //pub_target.publish(msg_target);
+            //pub_target.publish(msg_target); //test
 
             // State transition when close enough to turtle
             if (dist_euc(x, y, turtle_x, turtle_y) <= close_enough) {
@@ -309,18 +341,28 @@ int main(int argc, char **argv)
             }
         }
         
-	    if (state != TAKEOFF && state != LAND && state != TUNING) {    // trajectory not required during take off and landing
-            if (!(target_x_prev == msg_target.point.x && target_y_prev == msg_target.point.y) || trajectory.size()==0) {
+        // trajectory only required during TURTLE, START and GOAL states 
+	    if (state == TURTLE || state == START || state == GOAL) {
+            // generate new  trajectory when there are very little points left or when target point changes
+            if (!(target_x_prev == msg_target.point.x && target_y_prev == msg_target.point.y)
+                || trajectory.empty() || target_idx==0) {
                 trajectory.clear();
                 // different targets, replan
                 trajectory = generate_trajectory(Position(x, y), Position(msg_target.point.x, msg_target.point.y), 
-                                                            average_speed, target_dt, cubic_trajectory, enable_spline);
-            target_x_prev = msg_target.point.x;
-            target_y_prev = msg_target.point.y; //update previous target
-                                                            
+                                                            average_speed, target_dt, cubic_trajectory, enable_spline);                                              
+                replaned = true;
+                std::cout << "new trajectory generated" << std::endl; 
+            } else {
+                replaned = false;
             }
+            
+            //update previous target 
+            target_x_prev = msg_target.point.x;
+            target_y_prev = msg_target.point.y; 
+            
             // publish trajectroy to trajectory topic
             msg_traj.poses.clear();
+            
             for (Position &pos : trajectory) {
 
                 msg_traj.poses.push_back(geometry_msgs::PoseStamped()); // insert a posestamped initialised to all 0
@@ -328,15 +370,23 @@ int main(int argc, char **argv)
                 msg_traj.poses.back().pose.position.y = pos.y;
                 msg_traj.poses.back().pose.position.z = height;
             }
-            int target_idx = std::min(int (trajectory.size() - 1), int(look_ahead / target_dt));
-            Position look_ahead_pos = trajectory[target_idx];
-            // erase passed intermediate points
-            trajectory.erase(trajectory.begin(), trajectory.begin()+target_idx);
+            if (replaned) {
+                // points closer to hector have larger index  
+                target_idx = trajectory.size()-1; // last entry
+                if (target_idx > 15) //choose a point further away to avoid intermittent stopping
+                    target_idx -= 15;
+            } else if (dist_euc(look_ahead_pos.x,look_ahead_pos.y, x, y)<= close_enough){
+                // if close enough to target,move on to next target
+                target_idx -= 15;
+                target_idx = std::max(target_idx, 0);
+            }
+            look_ahead_pos = trajectory[target_idx];
+            
             msg_target.point.x = look_ahead_pos.x;              // update target to the look ahead point
             msg_target.point.y = look_ahead_pos.y;              // update target to the look ahead point
             msg_target.point.z = height; 
 
-            pub_target.publish(msg_target);
+            pub_target.publish(msg_target); //test
             pub_traj.publish(msg_traj);
         } 
 

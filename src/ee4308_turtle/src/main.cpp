@@ -263,10 +263,10 @@ int main(int argc, char **argv)
                 {
                     Position &turn_pt_next = post_process_path[m - 1];
                     Position &turn_pt_cur = post_process_path[m];
-		    std::vector<Position> traj;
-		    if (spline_type == 0)
+		            std::vector<Position> traj;
+		            if (spline_type == 0)
                             traj = generate_trajectory_no_spline(turn_pt_next, turn_pt_cur, average_speed, target_dt, grid);
-                    else  if (spline_type == 3)
+                    else if (spline_type == 3)
                             traj = generate_trajectory_spline(turn_pt_next, turn_pt_cur, average_speed, target_dt, grid, use_cubic);
                     for (Position &pos_tgt : traj)
                     {
