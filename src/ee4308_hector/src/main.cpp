@@ -182,9 +182,7 @@ int main(int argc, char **argv)
     std::vector<Position> trajectory = {};
     bool targetHeightReached = false;
     ros::Rate rate(main_iter_rate);
-    double target_x_prev = 0, target_y_prev = 0;
     int target_idx = 0; // index of trajectory for hector
-    bool replaned = true;
     int turtle_idx = 0; // turtle trajectory index
     Position predicted_turtle_pose;
     Position look_ahead_pos; // next intermediate waypoint for hector trajectory
@@ -296,6 +294,8 @@ int main(int argc, char **argv)
             msg_target.point.x = initial_x;
             msg_target.point.y = initial_y;
             pub_target.publish(msg_target);
+            if (dist_euc(x, y, initial_x, initial_y) <= close_enough && abs(z - initial_z) <= close_enough)
+                break;
         }
         else if (state == TUNING) {
             // unreachable state used to tune the PID controllers
@@ -343,22 +343,10 @@ int main(int argc, char **argv)
         
         // trajectory only required during TURTLE, START and GOAL states 
 	    if (state == TURTLE || state == START || state == GOAL) {
-            // generate new  trajectory when there are very little points left or when target point changes
-            if (!(target_x_prev == msg_target.point.x && target_y_prev == msg_target.point.y)
-                || trajectory.empty() || target_idx==0) {
-                trajectory.clear();
-                // different targets, replan
-                trajectory = generate_trajectory(Position(x, y), Position(msg_target.point.x, msg_target.point.y), 
-                                                            average_speed, target_dt, cubic_trajectory, enable_spline);                                              
-                replaned = true;
-                std::cout << "new trajectory generated" << std::endl; 
-            } else {
-                replaned = false;
-            }
             
-            //update previous target 
-            target_x_prev = msg_target.point.x;
-            target_y_prev = msg_target.point.y; 
+            // different targets, replan
+            trajectory = generate_trajectory(Position(x, y), Position(msg_target.point.x, msg_target.point.y), 
+                                                        average_speed, target_dt, cubic_trajectory, enable_spline);                                              
             
             // publish trajectroy to trajectory topic
             msg_traj.poses.clear();
@@ -370,27 +358,20 @@ int main(int argc, char **argv)
                 msg_traj.poses.back().pose.position.y = pos.y;
                 msg_traj.poses.back().pose.position.z = height;
             }
-            if (replaned) {
-                // points closer to hector have larger index  
-                target_idx = trajectory.size()-1; // last entry
-                if (target_idx > 15) //choose a point further away to avoid intermittent stopping
-                    target_idx -= 15;
-            } else if (dist_euc(look_ahead_pos.x,look_ahead_pos.y, x, y)<= close_enough){
-                // if close enough to target,move on to next target
-                target_idx -= 15;
-                target_idx = std::max(target_idx, 0);
-            }
-            look_ahead_pos = trajectory[target_idx];
             
-            msg_target.point.x = look_ahead_pos.x;              // update target to the look ahead point
-            msg_target.point.y = look_ahead_pos.y;              // update target to the look ahead point
+            target_idx = trajectory.size()-1; // last entry
+            //choose a point further away to avoid intermittent stopping
+            target_idx = std::min(target_idx, int(look_ahead / target_dt));
+            look_ahead_pos = trajectory[target_idx];
+
+            // update target
+            msg_target.point.x = look_ahead_pos.x;              
+            msg_target.point.y = look_ahead_pos.y;             
             msg_target.point.z = height; 
 
             pub_target.publish(msg_target); //test
             pub_traj.publish(msg_traj);
         } 
-
-	
 	
         if (verbose)
             ROS_INFO_STREAM(" HMAIN : " << to_string(state));
