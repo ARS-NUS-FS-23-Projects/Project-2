@@ -43,10 +43,6 @@ std::string to_string(HectorState state)
     }
 }
 
-double look_ahead;
-double turtle_dt;
-bool enable_spline;
-bool cubic_trajectory;
 bool verbose;
 double initial_x, initial_y, initial_z;
 double x = NaN, y = NaN, z = NaN, a = NaN;
@@ -109,7 +105,7 @@ int main(int argc, char **argv)
     double height;
     if (!nh.param("height", height, 2.0))
         ROS_WARN(" HMAIN : Param initial_z not found, set to 5");
-    // look ahead changed to global variable
+    double look_ahead;
     if (!nh.param("look_ahead", look_ahead, 1.0))
         ROS_WARN(" HMAIN : Param look_ahead not found, set to 1");
     double close_enough;
@@ -123,9 +119,16 @@ int main(int argc, char **argv)
     double target_dt;
     if (!nh.param("target_dt", target_dt, 0.025))
             ROS_WARN(" TMAIN : Param target_dt not found, set to 0.025");
+    double turtle_dt;
     if (!nh.param("turtle_dt", turtle_dt, 0.04))
             ROS_WARN(" TMAIN : Param turtle_dt not found, set to 0.04");
-
+    bool enable_spline;
+    if (!nh.param("enable_spline", enable_spline, true))
+            ROS_WARN(" TMAIN : Param enable_spline not found, set to true");
+    bool cubic_trajectory;
+    if (!nh.param("cubic_trajectory", cubic_trajectory, false))
+            ROS_WARN(" TMAIN : Param cubic_trajectory not found, set to false");
+            
     // get the final goal position of turtle
     std::string goal_str;
     double goal_x = NaN, goal_y = NaN;
@@ -222,8 +225,12 @@ int main(int argc, char **argv)
                 turtle_idx = int(turtle_path->poses.size() - 1);
                 if (turtle_idx > int(look_ahead / turtle_dt)) // choose a point that the turtle is going to be at after look_ahead seconds
                     turtle_idx -= int(look_ahead / turtle_dt);
-            } else if (dist_euc(predicted_turtle_pose, Position(turtle_x, turtle_y))>close_enough) {
-                // if turtle is far from the predicted position, set predicted position to further ahead
+            } else if (dist_euc(predicted_turtle_pose, Position(turtle_x, turtle_y))>close_enough ||
+                (dist_euc(predicted_turtle_pose, Position(x, y)) <= close_enough) 
+                    && (dist_euc(x, y, turtle_x, turtle_y) > close_enough)) {
+                // if turtle is far from the predicted position 
+                // or if turtle is far from hector but hector is close to predicted_position
+                // set predicted position to further ahead
                 if (turtle_idx > int(look_ahead / turtle_dt))
                     turtle_idx -= int(look_ahead / turtle_dt);
             }
