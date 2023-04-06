@@ -103,10 +103,6 @@ int main(int argc, char **argv)
             dt = ros::Time::now().toSec() - prev_time;
             prev_time += dt;
 
-            //update time
-            dt = ros::Time::now().toSec() - prev_time;
-            prev_time += dt;
-
 
             // publish pose
             pub_pose.publish(pose_rbt);
@@ -122,9 +118,6 @@ int main(int argc, char **argv)
                          pose_rbt.pose.position.x, pose_rbt.pose.position.y, atan2(siny_cosp, cosy_cosp),
                          msg_odom.twist.twist.linear.x, msg_odom.twist.twist.angular.z);
             }
-            // log velocity of turtle bot
-            turtle_vel_file << prev_time << "\t" << msg_odom.twist.twist.linear.x << std::endl;
-            
             // log velocity of turtle bot
             turtle_vel_file << prev_time << "\t" << msg_odom.twist.twist.linear.x << std::endl;
             
