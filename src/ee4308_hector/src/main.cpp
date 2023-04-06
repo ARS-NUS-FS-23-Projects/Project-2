@@ -78,6 +78,12 @@ void cbHVel(const geometry_msgs::Twist::ConstPtr &msg)
     vz = msg->linear.z;
     va = msg->angular.z;
 }
+nav_msgs::Path turtle_traj;
+void cbTTraj(const nav_msgs::Path::ConstPtr &msg)
+{   
+    turtle_traj = *msg;
+    //turtle_traj.poses.
+}
 
 int main(int argc, char **argv)
 {
@@ -142,6 +148,7 @@ int main(int argc, char **argv)
     ros::Subscriber sub_hpose = nh.subscribe("pose", 1, &cbHPose);
     ros::Subscriber sub_tpose = nh.subscribe("/turtle/pose", 1, &cbTPose);
     ros::Subscriber sub_hvel = nh.subscribe("velocity", 1, &cbHVel);
+    ros::Subscriber sub_ttraj = nh.subscribe("/turtle/trajectory", 1, &cbTTraj);
 
     // --------- Publishers ----------
     ros::Publisher pub_target = nh.advertise<geometry_msgs::PointStamped>("target", 1, true);
@@ -194,7 +201,8 @@ int main(int argc, char **argv)
             // Enable Rotate
             msg_rotate.data = true;
             pub_rotate.publish(msg_rotate);
-	Position look_ahead_pos = trajectory[std::min(int (trajectory.size() - 1), int(look_ahead / target_dt))];
+            //replace trajectory below with turtletrajectory
+	Position look_ahead_pos =trajectory [std::min(int (trajectory.size() - 1), int(look_ahead / target_dt))];
             // Set target to be predicted turtle pose
             msg_target.point.z = height;
             msg_target.point.x = look_ahead_pos.x; //TODO
@@ -302,7 +310,7 @@ int main(int argc, char **argv)
         }
         
 	    if (state != TAKEOFF && state != LAND && state != TUNING) {    // trajectory not required during take off and landing
-            if (!(target_x_prev == msg_target.point.x && target_y_prev == msg_target.point.y)) {
+            if (!(target_x_prev == msg_target.point.x && target_y_prev == msg_target.point.y) || trajectory.size()==0) {
                 trajectory.clear();
                 // different targets, replan
                 trajectory = generate_trajectory(Position(x, y), Position(msg_target.point.x, msg_target.point.y), 
@@ -320,7 +328,10 @@ int main(int argc, char **argv)
                 msg_traj.poses.back().pose.position.y = pos.y;
                 msg_traj.poses.back().pose.position.z = height;
             }
-            Position look_ahead_pos = trajectory[std::min(int (trajectory.size() - 1), int(look_ahead / target_dt))];
+            int target_idx = std::min(int (trajectory.size() - 1), int(look_ahead / target_dt));
+            Position look_ahead_pos = trajectory[target_idx];
+            // erase passed intermediate points
+            trajectory.erase(trajectory.begin(), trajectory.begin()+target_idx);
             msg_target.point.x = look_ahead_pos.x;              // update target to the look ahead point
             msg_target.point.y = look_ahead_pos.y;              // update target to the look ahead point
             msg_target.point.z = height; 

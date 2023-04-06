@@ -287,7 +287,7 @@ int main(int argc, char **argv)
                     }
                     pub_path.publish(msg_path);
 
-                    // publish trajectroy to trajectory topic
+                    // publish trajectory to trajectory topic
                     msg_traj.poses.clear();
                     for (Position &pos : trajectory)
                     {

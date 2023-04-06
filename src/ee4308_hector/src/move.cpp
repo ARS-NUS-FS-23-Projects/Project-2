@@ -67,33 +67,24 @@ int main(int argc, char **argv)
     bool verbose;
     if (!nh.param("verbose_move", verbose, false))
         ROS_WARN(" HMOVE : Param verbose_move not found, set to false");
-    double Kp_x;
-    if (!nh.param("Kp_x", Kp_x, 1.0))
-        ROS_WARN(" HMOVE : Param Kp_x not found, set to 1.0");
-    double Ki_x;
-    if (!nh.param("Ki_x", Ki_x, 0.0))
-        ROS_WARN(" HMOVE : Param Ki_x not found, set to 0");
-    double Kd_x;
-    if (!nh.param("Kd_x", Kd_x, 0.0))
-        ROS_WARN(" HMOVE : Param Kd_x not found, set to 0");
-    double Kp_y;
-    if (!nh.param("Kp_y", Kp_y, 1.0))
-        ROS_WARN(" HMOVE : Param Kp_y not found, set to 1.0");
-    double Ki_y;
-    if (!nh.param("Ki_y", Ki_y, 0.0))
-        ROS_WARN(" HMOVE : Param Ki_y not found, set to 0");
-    double Kd_y;
-    if (!nh.param("Kd_y", Kd_y, 0.0))
-        ROS_WARN(" HMOVE : Param Kd_y not found, set to 0");
+    double Kp_lin;
+    if (!nh.param("Kp_lin", Kp_lin, 1.0))
+        ROS_WARN(" HMOVE : Param Kp_lin not found, set to 1.0");
+    double Ki_lin;
+    if (!nh.param("Ki_lin", Ki_lin, 0.0))
+        ROS_WARN(" HMOVE : Param Ki_lin not found, set to 0");
+    double Kd_lin;
+    if (!nh.param("Kd_lin", Kd_lin, 0.0))
+        ROS_WARN(" HMOVE : Param Kd_lin not found, set to 0");
     double Kp_z;
     if (!nh.param("Kp_z", Kp_z, 1.0))
         ROS_WARN(" HMOVE : Param Kp_z not found, set to 1.0");
     double Ki_z;
     if (!nh.param("Ki_z", Ki_z, 0.0))
-        ROS_WARN(" HMOVE : Param Ki_x not found, set to 0");
+        ROS_WARN(" HMOVE : Param Ki_z not found, set to 0");
     double Kd_z;
     if (!nh.param("Kd_z", Kd_z, 0.0))
-        ROS_WARN(" HMOVE : Param Kd_x not found, set to 0");
+        ROS_WARN(" HMOVE : Param Kd_z not found, set to 0");
     double yaw_rate;
     if (!nh.param("yaw_rate", yaw_rate, 0.5))
         ROS_WARN(" HMOVE : Param yaw_rate not found, set to 0.5");
@@ -252,7 +243,7 @@ double pos_x_start = 0, pos_y_start = 0;
         x_error_sum += x_error;
         x_error_derr = (x_error - x_error_prev) / dt;
         x_error_prev = x_error;
-        ux = Kp_x*x_error + Ki_x*x_error_sum + Kd_x*x_error_derr;
+        ux = Kp_lin*x_error + Ki_lin*x_error_sum + Kd_lin*x_error_derr;
         // Acceleration
         double acc_x = (ux - ux_prev) / dt;
 
@@ -266,7 +257,7 @@ double pos_x_start = 0, pos_y_start = 0;
         y_error_sum += y_error;
         y_error_derr = (y_error - y_error_prev) / dt;
         y_error_prev = y_error;
-        uy = Kp_y*y_error + Ki_y*y_error_sum + Kd_y*y_error_derr;
+        uy = Kp_lin*y_error + Ki_lin*y_error_sum + Kd_lin*y_error_derr;
         // Acceleration
         double acc_y = (uy - uy_prev) / dt;
 
