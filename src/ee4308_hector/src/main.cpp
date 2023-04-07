@@ -12,6 +12,7 @@
 #include <opencv2/core/core.hpp>
 #include "common.hpp"
 #include "trajectory.hpp"
+#include <fstream>
 
 #define NaN std::numeric_limits<double>::quiet_NaN()
 
@@ -22,7 +23,8 @@ enum HectorState
     TURTLE,
     START,
     GOAL,
-    TUNING
+    TUNING,
+    TRAJECTORY
 };
 std::string to_string(HectorState state)
 {
@@ -127,8 +129,16 @@ int main(int argc, char **argv)
             ROS_WARN(" TMAIN : Param enable_spline not found, set to true");
     bool cubic_trajectory;
     if (!nh.param("cubic_trajectory", cubic_trajectory, false))
-            ROS_WARN(" TMAIN : Param cubic_trajectory not found, set to false");
-            
+            ROS_WARN(" TMAIN : Param cubic_trajectory not found, set to false"); 
+
+    // --------- Open file for Hector Velocity ----------
+    std::ofstream data_file_vel;
+    // replace with local file directory
+    // file path as follows "/home/<user>/<project folder>/Lin_Vel_data.txt"
+    data_file_vel.open("/home/ubuntu2004/EE4308_Project2/Lin_Vel_data.txt");
+    if (data_file_vel.fail()) ROS_INFO("H Traj Vel: File Open Failed");
+    else ROS_INFO("H Traj Vel: File Open Success");
+
     // get the final goal position of turtle
     std::string goal_str;
     double goal_x = NaN, goal_y = NaN;
@@ -179,7 +189,7 @@ int main(int argc, char **argv)
 
     // --------- Main loop ----------
     // change the state to TUNING to tune PID
-    HectorState state = TAKEOFF;
+    HectorState state = TRAJECTORY;
     // x, y coordinates of hector at start of linear experiments
     double expt_x, expt_y;
     std::vector<Position> trajectory = {};
@@ -189,6 +199,13 @@ int main(int argc, char **argv)
     double turtle_idx = 0; // turtle trajectory index
     Position predicted_turtle_pose;
     Position look_ahead_pos; // next intermediate waypoint for hector trajectory
+
+    // trajectory tuning variables
+    int trajectory_goal_idx = 0; // index of goals when performing trajectory tuning
+    std::vector<Position> trajectory_goals = {Position(-5,-3), Position(1,-6), Position(-4, -9.5)};
+    double dt;
+    double prev_time = ros::Time::now().toSec();
+
     while (ros::ok() && nh.param("run", true))
     {
         // get topics
@@ -322,30 +339,69 @@ int main(int argc, char **argv)
                     msg_rotate.data = false;
                     pub_rotate.publish(msg_rotate);
                 }
-                if (!targetHeightReached && z>=2) {
-                    expt_x = x;
-                    expt_y = y;
-                }
+
                 msg_target.point.z = height;
 
                 if (z>=2) targetHeightReached = true;
-                // Set target to be 2 units away
+                // Set target to be the predefined targets
                 if (targetHeightReached) { // reached target height
-                    msg_target.point.x = expt_x+2;
-                    msg_target.point.y = expt_y;
+
+                    msg_target.point.x = 0;
+                    msg_target.point.y = 0;
                 } else { // yet to reach target height
                     msg_target.point.x = initial_x;
                     msg_target.point.y = initial_y;
                 }
                 pub_target.publish(msg_target);
             }
+        } else if (state == TRAJECTORY) {
+            // unreachable state used to tune the trajectory
+            
+            dt = ros::Time::now().toSec() - prev_time;
+            prev_time += dt;
+
+            // fly to height of 2m 
+            if (!targetHeightReached) {
+                // Disable Rotate
+                msg_rotate.data = false;
+                pub_rotate.publish(msg_rotate);
+            } else {
+                // Enable Rotate
+                msg_rotate.data = true;
+                pub_rotate.publish(msg_rotate);
+            }
+            msg_target.point.z = height;
+
+            if (z>=2) targetHeightReached = true;
+            // Set target to be predefined goals
+            if (targetHeightReached) { // reached target height
+                Position target_point = trajectory_goals[trajectory_goal_idx];
+                // if near target move to next target
+                if (dist_euc(Position(x,y), target_point) <= close_enough) trajectory_goal_idx++;
+                msg_target.point.x = target_point.x;
+                msg_target.point.y = target_point.y;
+                // if all goals reached, end
+                if (trajectory_goal_idx>=trajectory_goals.size()) {
+                    break;
+                }
+            } else { // yet to reach target height
+                msg_target.point.x = initial_x;
+                msg_target.point.y = initial_y;
+                //pub_target.publish(msg_target);
+                //rate.sleep();
+                //continue;
+            }
+            // log data
+            data_file_vel << vx << "\t" << vy << "\t" << sqrt(vx*vx + vy*vy) << std::endl; 
+            
+            
         }
         
         // forward the prediction of turtlebot's position        
         turtle_idx -= (target_dt / turtle_dt);
 
         // trajectory only required during TURTLE, START and GOAL states 
-	    if (state == TURTLE || state == START || state == GOAL) {
+	    if (state == TURTLE || state == START || state == GOAL || state == TRAJECTORY) {
             
             // different targets, replan
             trajectory = generate_trajectory(Position(x, y), Position(msg_target.point.x, msg_target.point.y), 
