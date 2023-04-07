@@ -8,6 +8,8 @@
 #include <nav_msgs/Odometry.h>
 #include <std_msgs/Empty.h>
 #include "common.hpp"
+#include <fstream>
+#include <fstream>
 
 double imu_ang_vel = -10, imu_lin_acc = 0; // unlikely to be spinning at -10 at the start
 void cbImu(const sensor_msgs::Imu::ConstPtr &msg)
@@ -33,6 +35,19 @@ int main(int argc, char **argv)
 {
     ros::init(argc, argv, "turtle_motion");
     ros::NodeHandle nh;
+
+    //data file to log velocity of turtle bot
+    std::ofstream turtle_vel_file;
+    // replace with local file directory
+    // file path as follows "/home/<user>/<project folder>/turtle_vel_data.txt"
+    turtle_vel_file.open("/home/khin/project2/data.txt");
+    if (turtle_vel_file.fail()) ROS_INFO("T Vel: File Open Failed");
+    else ROS_INFO("T Vel: File Open Success");
+
+    // setup variables
+    double dt;
+    double prev_time = ros::Time::now().toSec();
+
 
     // Parse ROS parameters
     bool use_internal_odom;
@@ -84,6 +99,10 @@ int main(int argc, char **argv)
             // pose_rbt.pose.position.x += initial_x;
             // pose_rbt.pose.position.y += initial_y;
 
+            //update time
+            dt = ros::Time::now().toSec() - prev_time;
+            prev_time += dt;
+
 
             // publish pose
             pub_pose.publish(pose_rbt);
@@ -99,7 +118,9 @@ int main(int argc, char **argv)
                          pose_rbt.pose.position.x, pose_rbt.pose.position.y, atan2(siny_cosp, cosy_cosp),
                          msg_odom.twist.twist.linear.x, msg_odom.twist.twist.angular.z);
             }
-
+            // log velocity of turtle bot
+            turtle_vel_file << prev_time << "\t" << msg_odom.twist.twist.linear.x << std::endl;
+            
             rate.sleep();
         }
     }

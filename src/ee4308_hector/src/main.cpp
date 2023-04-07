@@ -11,6 +11,8 @@
 #include <std_msgs/Bool.h>
 #include <opencv2/core/core.hpp>
 #include "common.hpp"
+#include "trajectory.hpp"
+
 #define NaN std::numeric_limits<double>::quiet_NaN()
 
 enum HectorState
@@ -20,7 +22,7 @@ enum HectorState
     TURTLE,
     START,
     GOAL,
-    PID,
+    TUNING,
     CALIBRATION
 };
 std::string to_string(HectorState state)
@@ -45,6 +47,7 @@ std::string to_string(HectorState state)
 bool verbose, collect_data, tune_pid;
 double initial_x, initial_y, initial_z;
 double x = NaN, y = NaN, z = NaN, a = NaN;
+
 void cbHPose(const geometry_msgs::PoseWithCovarianceStamped::ConstPtr &msg)
 {
     auto &p = msg->pose.pose.position;
@@ -72,6 +75,15 @@ void cbHVel(const geometry_msgs::Twist::ConstPtr &msg)
     vy = msg->linear.y;
     vz = msg->linear.z;
     va = msg->angular.z;
+}
+
+// get the path of the turtle
+nav_msgs::Path::ConstPtr turtle_path = nullptr;
+bool is_new_turtle_path = false;
+void cbTTraj(const nav_msgs::Path::ConstPtr &msg)
+{   
+    if (turtle_path != msg) is_new_turtle_path = true;
+    turtle_path = msg;
 }
 
 int main(int argc, char **argv)
@@ -109,6 +121,19 @@ int main(int argc, char **argv)
         ROS_WARN("HMAIN: Param collect_data not found, set to false");
     if (!nh.param("tune_pid", tune_pid, false))
         ROS_WARN("HMAIN: Param tune_pid not found, set to false");
+    double target_dt;
+    if (!nh.param("target_dt", target_dt, 0.025))
+            ROS_WARN(" TMAIN : Param target_dt not found, set to 0.025");
+    double turtle_dt;
+    if (!nh.param("turtle_dt", turtle_dt, 0.04))
+            ROS_WARN(" TMAIN : Param turtle_dt not found, set to 0.04");
+    bool enable_spline;
+    if (!nh.param("enable_spline", enable_spline, true))
+            ROS_WARN(" TMAIN : Param enable_spline not found, set to true");
+    bool cubic_trajectory;
+    if (!nh.param("cubic_trajectory", cubic_trajectory, false))
+            ROS_WARN(" TMAIN : Param cubic_trajectory not found, set to false");
+
     // get the final goal position of turtle
     std::string goal_str;
     double goal_x = NaN, goal_y = NaN;
@@ -141,6 +166,7 @@ int main(int argc, char **argv)
     ros::Subscriber sub_hpose = nh.subscribe("pose", 1, &cbHPose);
     ros::Subscriber sub_tpose = nh.subscribe("/turtle/pose", 1, &cbTPose);
     ros::Subscriber sub_hvel = nh.subscribe("velocity", 1, &cbHVel);
+    ros::Subscriber sub_ttraj = nh.subscribe("/turtle/trajectory", 1, &cbTTraj);
 
     // --------- Publishers ----------
     ros::Publisher pub_target = nh.advertise<geometry_msgs::PointStamped>("target", 1, true);
@@ -164,19 +190,24 @@ int main(int argc, char **argv)
         state = CALIBRATION;
     }
     else if (tune_pid) {
-        state = PID;
+        state = TUNING;
     }
     // x, y coordinates of hector at start of linear experiments
     double expt_x, expt_y;
+    std::vector<Position> trajectory = {};
     bool targetHeightReached = false;
     ros::Rate rate(main_iter_rate);
+    int target_idx = 0; // index of trajectory for hector
+    int turtle_idx = 0; // turtle trajectory index
+    Position predicted_turtle_pose;
+    Position look_ahead_pos; // next intermediate waypoint for hector trajectory
+    int turtle_prediction_counter = 0; // counter to keep track when update turtlebots's predicted position 
     while (ros::ok() && nh.param("run", true))
     {
         // get topics
         ros::spinOnce();
 
         //// IMPLEMENT ////
-        
         if (state == TAKEOFF)
         {   // Initial State
             // Disable Rotate
@@ -200,11 +231,35 @@ int main(int argc, char **argv)
             msg_rotate.data = true;
             pub_rotate.publish(msg_rotate);
 
+            // new trajectory from turtle
+            if (is_new_turtle_path) {
+                is_new_turtle_path = false;
+                // smaller indexes are nearer the goal, larger indexes are nearer the turtle
+                turtle_idx = int(turtle_path->poses.size() - 1);
+                if (turtle_idx > int(look_ahead / turtle_dt)) // choose a point that the turtle is going to be at after look_ahead seconds
+                    turtle_idx -= int(look_ahead / turtle_dt);
+            } else if (turtle_prediction_counter == int(turtle_dt / target_dt)) {
+                // forward the prediction in subsequent timesteps    
+                if (turtle_idx > 0)
+                    turtle_idx--;
+                // reset counter
+                turtle_prediction_counter = 0;
+            } else {
+                //increment counter
+                turtle_prediction_counter++;
+            }
+
+            // get the look ahead pose of turtle
+            geometry_msgs::PoseStamped turtle_look_ahead_pose;
+            turtle_look_ahead_pose = turtle_path->poses[turtle_idx];
+            predicted_turtle_pose = Position(turtle_look_ahead_pose.pose.position.x, turtle_look_ahead_pose.pose.position.y);
+
             // Set target to be predicted turtle pose
             msg_target.point.z = height;
-            msg_target.point.x = turtle_x; //TODO
-            msg_target.point.y = turtle_y; //TODO
-            pub_target.publish(msg_target);
+            msg_target.point.x = predicted_turtle_pose.x;
+            msg_target.point.y = predicted_turtle_pose.y;
+
+            //pub_target.publish(msg_target); //test
 
             // State transition when close enough to turtle
             if (dist_euc(x, y, turtle_x, turtle_y) <= close_enough) {
@@ -221,7 +276,7 @@ int main(int argc, char **argv)
             msg_target.point.z = height;
             msg_target.point.x = initial_x;
             msg_target.point.y = initial_y;
-            pub_target.publish(msg_target);
+            //pub_target.publish(msg_target);
 
             // State transition when close enough to starting position
             if (dist_euc(x, y, initial_x, initial_y) <= close_enough) {
@@ -260,8 +315,10 @@ int main(int argc, char **argv)
             msg_target.point.x = initial_x;
             msg_target.point.y = initial_y;
             pub_target.publish(msg_target);
+            if (dist_euc(x, y, initial_x, initial_y) <= close_enough && abs(z - initial_z) <= close_enough)
+                break;
         }
-        else if (state == PID) {
+        else if (state == TUNING) {
             // unreachable state used to tune the PID controllers
             bool tuneVertical = false;
             // tune z axis
@@ -307,8 +364,39 @@ int main(int argc, char **argv)
             // unreachable state used to tune the biases and variances
             // just by not publishing any messages, the Hector wont move
         }
+        
+        // trajectory only required during TURTLE, START and GOAL states 
+	    if (state == TURTLE || state == START || state == GOAL) {
+            
+            // different targets, replan
+            trajectory = generate_trajectory(Position(x, y), Position(msg_target.point.x, msg_target.point.y), 
+                                                        average_speed, target_dt, cubic_trajectory, enable_spline);                                              
+            
+            // publish trajectroy to trajectory topic
+            msg_traj.poses.clear();
+            
+            for (Position &pos : trajectory) {
 
+                msg_traj.poses.push_back(geometry_msgs::PoseStamped()); // insert a posestamped initialised to all 0
+                msg_traj.poses.back().pose.position.x = pos.x;
+                msg_traj.poses.back().pose.position.y = pos.y;
+                msg_traj.poses.back().pose.position.z = height;
+            }
+            
+            target_idx = trajectory.size()-1; // last entry
+            //choose a point further away to avoid intermittent stopping
+            target_idx = std::min(target_idx, int(look_ahead / target_dt));
+            look_ahead_pos = trajectory[target_idx];
 
+            // update target
+            msg_target.point.x = look_ahead_pos.x;              
+            msg_target.point.y = look_ahead_pos.y;             
+            msg_target.point.z = height; 
+
+            pub_target.publish(msg_target); //test
+            pub_traj.publish(msg_traj);
+        } 
+	
         if (verbose)
             ROS_INFO_STREAM(" HMAIN : " << to_string(state));
 

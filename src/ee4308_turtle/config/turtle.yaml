@@ -8,7 +8,8 @@ inflation_radius: 0.22
 log_odds_thresh: 10 # this should be smaller than log_odds_cap
 log_odds_cap: 20
 main_iter_rate: 25 
-spline_type: 5 # 0 for no spline, 3 for cubic spline, 5 for quintic spline
+spline_type: 3 # 0 for no spline, 3 for spline, the use_cubic to determine ccubic or quintic
+use_cubic: true # true for cibic false for quintic
 
 # motion
 verbose_motion: false
@@ -34,3 +35,6 @@ Kd_ang: 0.01
 max_ang_vel: 2.84 # max is 2.84
 max_ang_acc: 4
 move_iter_rate: 25
+
+# trajectory
+
