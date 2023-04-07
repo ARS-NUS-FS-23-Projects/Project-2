@@ -375,14 +375,19 @@ int main(int argc, char **argv)
             if (z>=2) targetHeightReached = true;
             // Set target to be predefined goals
             if (targetHeightReached) { // reached target height
-                Position target_point = trajectory_goals[trajectory_goal_idx];
+                Position target_point = trajectory_goals[std::min(trajectory_goal_idx, int(trajectory_goals.size()-1))];
                 // if near target move to next target
-                if (dist_euc(Position(x,y), target_point) <= close_enough) trajectory_goal_idx++;
+                if (dist_euc(Position(x,y), target_point) <= close_enough
+                    && trajectory_goal_idx < trajectory_goals.size()) trajectory_goal_idx++;
                 msg_target.point.x = target_point.x;
                 msg_target.point.y = target_point.y;
                 // if all goals reached, end
                 if (trajectory_goal_idx>=trajectory_goals.size()) {
-                    break;
+                    msg_target.point.z = initial_z;
+                    if (abs(z - initial_z) <= close_enough) break;
+                    pub_target.publish(msg_target);
+                    rate.sleep();
+                    continue;
                 }
             } else { // yet to reach target height
                 msg_target.point.x = initial_x;
