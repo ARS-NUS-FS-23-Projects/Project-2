@@ -186,10 +186,9 @@ int main(int argc, char **argv)
     bool targetHeightReached = false;
     ros::Rate rate(main_iter_rate);
     int target_idx = 0; // index of trajectory for hector
-    int turtle_idx = 0; // turtle trajectory index
+    double turtle_idx = 0; // turtle trajectory index
     Position predicted_turtle_pose;
     Position look_ahead_pos; // next intermediate waypoint for hector trajectory
-    int turtle_prediction_counter = 0; // counter to keep track when update turtlebots's predicted position 
     while (ros::ok() && nh.param("run", true))
     {
         // get topics
@@ -224,22 +223,14 @@ int main(int argc, char **argv)
                 is_new_turtle_path = false;
                 // smaller indexes are nearer the goal, larger indexes are nearer the turtle
                 turtle_idx = int(turtle_path->poses.size() - 1);
-                if (turtle_idx > int(look_ahead / turtle_dt)) // choose a point that the turtle is going to be at after look_ahead seconds
-                    turtle_idx -= int(look_ahead / turtle_dt);
-            } else if (turtle_prediction_counter == int(turtle_dt / target_dt)) {
-                // forward the prediction in subsequent timesteps    
-                if (turtle_idx > 0)
-                    turtle_idx--;
-                // reset counter
-                turtle_prediction_counter = 0;
-            } else {
-                //increment counter
-                turtle_prediction_counter++;
+                if (turtle_idx > look_ahead / turtle_dt) // choose a point that the turtle is going to be at after look_ahead seconds
+                    turtle_idx -= (look_ahead / turtle_dt);
             }
-
+            // keep index to be always greater than or equal to 0
+            turtle_idx = std::max(turtle_idx, 0.0);
             // get the look ahead pose of turtle
             geometry_msgs::PoseStamped turtle_look_ahead_pose;
-            turtle_look_ahead_pose = turtle_path->poses[turtle_idx];
+            turtle_look_ahead_pose = turtle_path->poses[int(turtle_idx)];
             predicted_turtle_pose = Position(turtle_look_ahead_pose.pose.position.x, turtle_look_ahead_pose.pose.position.y);
 
             // Set target to be predicted turtle pose
@@ -247,7 +238,7 @@ int main(int argc, char **argv)
             msg_target.point.x = predicted_turtle_pose.x;
             msg_target.point.y = predicted_turtle_pose.y;
 
-            //pub_target.publish(msg_target); //test
+            //pub_target.publish(msg_target);
 
             // State transition when close enough to turtle
             if (dist_euc(x, y, turtle_x, turtle_y) <= close_enough) {
@@ -350,6 +341,9 @@ int main(int argc, char **argv)
             }
         }
         
+        // forward the prediction of turtlebot's position        
+        turtle_idx -= (target_dt / turtle_dt);
+
         // trajectory only required during TURTLE, START and GOAL states 
 	    if (state == TURTLE || state == START || state == GOAL) {
             
@@ -378,7 +372,7 @@ int main(int argc, char **argv)
             msg_target.point.y = look_ahead_pos.y;             
             msg_target.point.z = height; 
 
-            pub_target.publish(msg_target); //test
+            pub_target.publish(msg_target);
             pub_traj.publish(msg_traj);
         } 
 	
