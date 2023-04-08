@@ -18,13 +18,13 @@
 #define NaN std::numeric_limits<double>::quiet_NaN()
 
 // global parameters to be read from ROS PARAMs
-bool verbose, use_ground_truth, enable_baro, enable_magnet, enable_sonar, enable_gps, collect_data;
+bool verbose, use_ground_truth, enable_baro, enable_magnet, enable_sonar, enable_gps, collect_data, plot_data;
 
 // others
 bool ready = false; // signal to topics to begin
 
 // logging variables
-std::ofstream data_file_gps, data_file_baro, data_file_magnet, data_file_sonar;
+std::ofstream data_file_gps, data_file_baro, data_file_magnet, data_file_sonar, data_file_ekf;
 
 // ----------------------------------------
 // PREDICTION WITH IMU
@@ -36,9 +36,9 @@ cv::Matx21d X = {0, 0},
             Z = {0, 0},
             A = {0, 0}; // cv::Matx<double, 2, 1>
 cv::Matx22d P_x = cv::Matx22d::ones(),
-            P_y = cv::Matx22d::zeros(),
-            P_a = cv::Matx22d::ones(),
-            P_z = cv::Matx22d::ones();
+            P_y = cv::Matx22d::ones(),
+            P_z = cv::Matx22d::ones(),
+            P_a = cv::Matx22d::ones();
 
 double ua = NaN,
        ux = NaN,
@@ -171,11 +171,13 @@ void cbGps(const sensor_msgs::NavSatFix::ConstPtr &msg)
     Z = Z + Kz * (GPS(2) - Z(0));
     P_z = P_z - Kz * H * P_z;
 
-    if (collect_data && gps_cnt < 200) {
-    data_file_gps << GPS(0) << "," << GPS(1) << "," << GPS(2) << std::endl;
-    gps_cnt++;
+    if (collect_data && gps_cnt < 200)
+    {
+        data_file_gps << GPS(0) << "," << GPS(1) << "," << GPS(2) << std::endl;
+        gps_cnt++;
     }
-    if (gps_cnt >= 200) {
+    if (gps_cnt >= 200)
+    {
         ROS_INFO("GPS data collection done");
     }
 }
@@ -202,11 +204,13 @@ void cbMagnet(const geometry_msgs::Vector3Stamped::ConstPtr &msg)
     A = A + Ka * (a_mgn - A(0));
     P_a = P_a - Ka * H * P_a;
 
-    if (collect_data && magnet_cnt < 200) {
+    if (collect_data && magnet_cnt < 200)
+    {
         data_file_magnet << a_mgn << std::endl;
         magnet_cnt++;
     }
-    if (magnet_cnt >= 200) {
+    if (magnet_cnt >= 200)
+    {
         ROS_INFO("Magnet data collection done");
     }
 }
@@ -218,10 +222,12 @@ double z_bar = NaN;
 double r_bar_z;
 double b_bar_init;
 double p_bar_z_init;
-cv::Matx31d Z_bar = {Z(0), Z(1), b_bar_init}; // augmented state vector
-cv::Matx33d P_z_bar = {P_z(0, 0), P_z(0, 1), 0,
-                       P_z(1, 0), P_z(1, 1), 0,
-                       0, 0, p_bar_z_init}; // augmented covariance matrix
+cv::Matx31d Z_bar = {0, 0, NaN}; // augmented state vector
+
+cv::Matx33d P_z_bar = {0, 0, 0,
+                       0, 0, 0,
+                       0, 0, NaN}; // augmented covariance matrix
+
 int baro_cnt = 0;
 
 void cbBaro(const hector_uav_msgs::Altimeter::ConstPtr &msg)
@@ -235,10 +241,24 @@ void cbBaro(const hector_uav_msgs::Altimeter::ConstPtr &msg)
     Z_bar(0) = Z(0);
     Z_bar(1) = Z(1);
 
+    if (std::isnan(Z_bar(2)))
+    {
+        Z_bar(2) = b_bar_init; // initialization
+    }
+
     P_z_bar(0, 0) = P_z(0, 0);
     P_z_bar(0, 1) = P_z(0, 1);
     P_z_bar(1, 0) = P_z(1, 0);
     P_z_bar(1, 1) = P_z(1, 1);
+
+    if (std::isnan(P_z_bar(2, 2)))
+    {
+        P_z_bar(2, 2) = p_bar_z_init; // initialization
+    }
+
+    /* ROS_INFO_STREAM("Z_bar:" << Z_bar << std::endl);
+    ROS_INFO_STREAM("P_z:" << P_z << std::endl);
+    ROS_INFO_STREAM("P_z_bar:" << P_z_bar << std::endl); */
 
     // measurement update
     cv::Matx13d Hbar = {1, 0, 1};
@@ -246,6 +266,10 @@ void cbBaro(const hector_uav_msgs::Altimeter::ConstPtr &msg)
     cv::Matx31d Kz_bar = P_z_bar * Hbar.t() * (Hbar * P_z_bar * Hbar.t() + V * r_bar_z * V.t()).inv();
     Z_bar = Z_bar + Kz_bar * (z_bar - (Z_bar(0) + Z_bar(2)));
     P_z_bar = P_z_bar - Kz_bar * Hbar * P_z_bar;
+
+    /* ROS_INFO_STREAM("Kz_bar:" << Kz_bar << std::endl);
+    ROS_INFO_STREAM("Z_bar:" << Kz_bar << std::endl);
+    ROS_INFO_STREAM("P_z_bar:" << P_z_bar << std::endl); */
 
     // update unaugmented matrices (for prior update)
     Z(0) = Z_bar(0);
@@ -256,11 +280,13 @@ void cbBaro(const hector_uav_msgs::Altimeter::ConstPtr &msg)
     P_z(1, 0) = P_z_bar(1, 0);
     P_z(1, 1) = P_z_bar(1, 1);
 
-    if (collect_data && baro_cnt < 200) {
+    if (collect_data && baro_cnt < 200)
+    {
         data_file_baro << z_bar << std::endl;
         baro_cnt++;
     }
-    if (baro_cnt >= 200) {
+    if (baro_cnt >= 200)
+    {
         ROS_INFO("Baro data collection done");
     }
 }
@@ -284,11 +310,13 @@ void cbSonar(const sensor_msgs::Range::ConstPtr &msg)
     Z = Z + Kz_snr * (z_snr - Z(0));
     P_z = P_z - Kz_snr * H * P_z;
 
-    if (collect_data && sonar_cnt < 200) {
+    if (collect_data && sonar_cnt < 200)
+    {
         data_file_sonar << z_snr << std::endl;
         sonar_cnt++;
     }
-    if (sonar_cnt >= 200) {
+    if (sonar_cnt >= 200)
+    {
         ROS_INFO("Sonar data collection done");
     }
 }
@@ -297,6 +325,7 @@ void cbSonar(const sensor_msgs::Range::ConstPtr &msg)
 // GROUND TRUTH
 // ----------------------------------------
 nav_msgs::Odometry msg_true;
+int plot_data_cnt = 0;
 
 void cbTrue(const nav_msgs::Odometry::ConstPtr &msg)
 {
@@ -360,6 +389,8 @@ int main(int argc, char **argv)
         ROS_WARN("HMOTION: Param enable_gps not found, set to true");
     if (!nh.param("collect_data", collect_data, false))
         ROS_WARN("HMOTION: Param collect_data not found, set to false");
+    if (!nh.param("plot_data", plot_data, false))
+        ROS_WARN("HMOTION: Param plot_data not found, set to false");
 
     // --------- subscribers ----------
     ros::Subscriber sub_true = nh.subscribe<nav_msgs::Odometry>("ground_truth/state", 1, &cbTrue);
@@ -406,6 +437,16 @@ int main(int argc, char **argv)
     else
         ROS_WARN("HMOTION: Gyro cannot be calibrated!");
 
+    // --------- data for plotting ---------
+    if (plot_data)
+    {
+        // replace with local file directory
+        // file path as follows "/home/<user>/<project folder>/GPS_data.txt"
+        data_file_ekf.open("/home/pbreuer/ROS1/ee4308/Project-2/EKF_data.txt");
+        if (data_file_ekf.fail())
+            ROS_INFO("H EKF: File Open Failed");
+    }
+
     // --------- log bias & variances ----------
     if (collect_data)
     {
@@ -415,7 +456,7 @@ int main(int argc, char **argv)
         if (data_file_gps.fail())
             ROS_INFO("H GPS: File Open Failed");
         else
-            ROS_INFO("H GPS: File Open Success");   
+            ROS_INFO("H GPS: File Open Success");
         // file path as follows "/home/<user>/<project folder>/Baro_data.txt"
         data_file_baro.open("/home/pbreuer/ROS1/ee4308/Project-2/Baro_data.txt");
         if (data_file_baro.fail())
@@ -445,20 +486,21 @@ int main(int argc, char **argv)
     {
         ros::spinOnce(); // update topics
 
+        auto &tp = msg_true.pose.pose.position;
+        auto &q = msg_true.pose.pose.orientation;
+        double siny_cosp = 2 * (q.w * q.z + q.x * q.y);
+        double cosy_cosp = 1 - 2 * (q.y * q.y + q.z * q.z);
+
         // verbose
         if (verbose)
         {
-            auto &tp = msg_true.pose.pose.position;
-            auto &q = msg_true.pose.pose.orientation;
-            double siny_cosp = 2 * (q.w * q.z + q.x * q.y);
-            double cosy_cosp = 1 - 2 * (q.y * q.y + q.z * q.z);
             ROS_INFO("[HM] ---------X-------Y-------Z-------A------");
             ROS_INFO("[HM]  TRUE(%7.3lf,%7.3lf,%7.3lf,%6.3lf)", tp.x, tp.y, tp.z, atan2(siny_cosp, cosy_cosp));
             ROS_INFO("[HM] STATE(%7.3lf,%7.3lf,%7.3lf,%6.3lf)", X(0), Y(0), Z(0), A(0));
             ROS_INFO("[HM]   GPS(%7.3lf,%7.3lf,%7.3lf, ---- )", GPS(0), GPS(1), GPS(2));
             ROS_INFO("[HM] MAGNT( ----- , ----- , ----- ,%6.3lf)", a_mgn);
-            ROS_INFO("[HM]  BARO( ----- , ----- ,%7.3lf, ---- )", Z_bar(0)); // TODO this was z_bar
-            ROS_INFO("[HM] BAROB( ----- , ----- ,%7.3lf, ---- )", Z_bar(2)); // TODO this was Z(3) (?!)
+            ROS_INFO("[HM]  BARO( ----- , ----- ,%7.3lf, ---- )", z_bar);
+            ROS_INFO("[HM] BAROB( ----- , ----- ,%7.3lf, ---- )", Z_bar(2));
             ROS_INFO("[HM] SONAR( ----- , ----- ,%7.3lf, ---- )", z_snr);
         }
 
@@ -475,7 +517,7 @@ int main(int argc, char **argv)
             msg_pose.header.stamp = ros::Time::now();
             msg_pose.pose.pose.position.x = X(0);
             msg_pose.pose.pose.position.y = Y(0);
-            msg_pose.pose.pose.position.z = Z_bar(0); // TODO this was Z(0)
+            msg_pose.pose.pose.position.z = Z(0);
             msg_pose.pose.covariance[0] = P_x(0, 0);  // x cov
             msg_pose.pose.covariance[7] = P_y(0, 0);  // y cov
             msg_pose.pose.covariance[14] = P_z(0, 0); // z cov
@@ -490,6 +532,16 @@ int main(int argc, char **argv)
         pub_pose.publish(msg_pose);
         pub_vel.publish(msg_vel);
 
+        if (plot_data && tp.z > 1.5) // plot_data && plot_data_cnt < 400
+        {
+            data_file_ekf << tp.x << "," << X(0) << "," << tp.y << "," << Y(0) << "," << tp.z << "," << Z(0) << "," << atan2(siny_cosp, cosy_cosp) << "," << A(0) << std::endl;
+            plot_data_cnt++;
+        }
+        if (tp.y < -8) // plot_data_cnt >= 400
+        {
+            ROS_INFO("Data collection for plotting done");
+        }
+
         rate.sleep();
     }
 
@@ -500,6 +552,11 @@ int main(int argc, char **argv)
         data_file_baro.close();
         data_file_magnet.close();
         data_file_sonar.close();
+    }
+
+    if (plot_data)
+    {
+        data_file_ekf.close();
     }
     ROS_INFO("HMOTION: ===== END =====");
     return 0;

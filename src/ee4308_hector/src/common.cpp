@@ -64,7 +64,7 @@ double heading(double src_x, double src_y, double tgt_x, double tgt_y)
 
     return atan2(Dy, Dx);
 }
-double limit_angle(double angle)
+double e(double angle)
 {
     // faster version, but -2PI <= angle < 2PI must be guaranteed (may not happen if any sensor readings surges temporarily due to noise and high speed, e.g. imu ang vel)
     /*
