@@ -18,7 +18,7 @@
 #define NaN std::numeric_limits<double>::quiet_NaN()
 
 // global parameters to be read from ROS PARAMs
-bool verbose, use_ground_truth, enable_baro, enable_magnet, enable_sonar, enable_gps, collect_data;
+bool verbose, use_ground_truth, enable_baro, enable_magnet, enable_sonar, enable_gps, collect_data, enable_sonar_correction;
 
 // others
 bool ready = false; // signal to topics to begin
@@ -285,70 +285,71 @@ void cbSonar(const sensor_msgs::Range::ConstPtr &msg)
     }
 
     z_snr = msg->range;
-    bool useTrueSnrVal = true;
-    
-    dt = ros::Time::now().toSec() - prev_time;    
-    prev_time += dt;
-    
-    // increment counter if height is above, decrease if below
-    if (!isCruising && z_snr >= 1.9)
-        cruising_counter++;
-    else
-        cruising_counter=0;
-    // Hector is cruising if there is 5 consecutive counts of height above 1.9m
-    if (!isCruising && cruising_counter >= 5) {
-        isCruising = true;
-    }
-
-    // current gradient
-    double dz = (z_snr - z_snr_prev)/dt;
-
-    // compute variance of gradients
-    double grad_var_prev = r_snr_z / std::pow(dt_prev, 2);
-    double grad_var = r_snr_z / std::pow(dt, 2);
-    // standard deviation of difference of gradients
-    double grad_std = sqrt(grad_var + grad_var_prev);
-    
-    // check if Hector is currently cruising and 
-    // if the gradient is negative and changes in gradient is close to each other
-    if (isCruising && dz < 0 && abs(dz - dz_prev) <= 3*grad_std)
-        landing_counter++;
-    else
-        landing_counter = 0;
-    // Hector is landing if there are 3 consecutive counts of negative constant gradient
-    if (landing_counter >= 3)
-        isCruising = false;
-
-    //update gradient
-    dz_prev = dz;
-
-    // Hector is cruising and 
-    // height falls by more than 3 std deviation away in a timestep
-    if (isCruising && 
-        (abs(z_snr - z_snr_prev) >= 3*sqrt(2*r_snr_z) || abs(z_snr - Z(0)) >= 3*sqrt(2*r_snr_z))) {
-        // do not update EKF
-        useTrueSnrVal = false; 
-    }
-    
-    // update previous reading
-    z_snr_prev = z_snr;
-
-    // update prev dt
-    dt_prev = dt;
-
-    if (collect_data && sonar_cnt < 200) {
-        if (useTrueSnrVal) // time , esitmated pose, z_snr, filtered z_snr
-            data_file_sonar << prev_time << "\t" << Z(0) << "\t" << z_snr << "\t" << z_snr << std::endl;
+    if (enable_sonar_correction) {
+        bool useTrueSnrVal = true;
+        
+        dt = ros::Time::now().toSec() - prev_time;    
+        prev_time += dt;
+        
+        // increment counter if height is above, decrease if below
+        if (!isCruising && z_snr >= 1.9)
+            cruising_counter++;
         else
-            data_file_sonar << prev_time << "\t" << Z(0) << "\t" << z_snr << "\t" << std::endl;
-        sonar_cnt++;
-    }
-    if (sonar_cnt >= 200) {
-        ROS_INFO("Sonar data collection done");
-    }
+            cruising_counter=0;
+        // Hector is cruising if there is 5 consecutive counts of height above 1.9m
+        if (!isCruising && cruising_counter >= 5) {
+            isCruising = true;
+        }
 
-    if (!useTrueSnrVal) z_snr = 2;
-    
+        // current gradient
+        double dz = (z_snr - z_snr_prev)/dt;
+
+        // compute variance of gradients
+        double grad_var_prev = 2 * r_snr_z / std::pow(dt_prev, 2);
+        double grad_var = 2 * r_snr_z / std::pow(dt, 2);
+        // standard deviation of difference of gradients
+        double grad_std = sqrt(grad_var + grad_var_prev);
+        
+        // check if Hector is currently cruising and 
+        // if the gradient is negative and changes in gradient is close to each other
+        if (isCruising && dz < 0 && abs(dz - dz_prev) <= 3*grad_std)
+            landing_counter++;
+        else
+            landing_counter = 0;
+        // Hector is landing if there are 3 consecutive counts of negative constant gradient
+        if (landing_counter >= 3)
+            isCruising = false;
+
+        //update gradient
+        dz_prev = dz;
+
+        // Hector is cruising and 
+        // height falls by more than 3 std deviation away in a timestep
+        if (isCruising && 
+            (abs(z_snr - z_snr_prev) >= 3*sqrt(2*r_snr_z) || abs(z_snr - Z(0)) >= 3*sqrt(2*r_snr_z))) {
+            // do not update EKF
+            useTrueSnrVal = false; 
+        }
+        
+        // update previous reading
+        z_snr_prev = z_snr;
+
+        // update prev dt
+        dt_prev = dt;
+
+        if (collect_data && sonar_cnt < 200) {
+            if (useTrueSnrVal) // time , esitmated pose, z_snr, filtered z_snr
+                data_file_sonar << prev_time << "\t" << Z(0) << "\t" << z_snr << "\t" << z_snr << std::endl;
+            else
+                data_file_sonar << prev_time << "\t" << Z(0) << "\t" << z_snr << "\t" << 2 << std::endl;
+            sonar_cnt++;
+        }
+        if (sonar_cnt >= 200) {
+            ROS_INFO("Sonar data collection done");
+        }
+
+        if (!useTrueSnrVal) z_snr = 2;
+    }
     // measurement update
     cv::Matx21d Kz_snr = P_z * H.t() * (H * P_z * H.t() + V * r_snr_z * V.t()).inv();
     Z = Z + Kz_snr * (z_snr - Z(0));
@@ -423,6 +424,8 @@ int main(int argc, char **argv)
         ROS_WARN("HMOTION: Param enable_gps not found, set to true");
     if (!nh.param("collect_data", collect_data, false))
         ROS_WARN("HMOTION: Param collect_data not found, set to false");
+    if (!nh.param("enable_sonar_correction", enable_sonar_correction, false))
+        ROS_WARN("HMOTION: Param enable_sonar_correction not found, set to false");
 
     // --------- subscribers ----------
     ros::Subscriber sub_true = nh.subscribe<nav_msgs::Odometry>("ground_truth/state", 1, &cbTrue);

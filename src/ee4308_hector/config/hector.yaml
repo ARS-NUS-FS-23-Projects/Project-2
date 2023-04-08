@@ -34,6 +34,7 @@ p_bar_z_init: 10
 enable_sonar: true
 r_snr_z: 0.0000279
 motion_iter_rate: 20
+enable_sonar_correction: true
 
 # move
 enable_move: true
