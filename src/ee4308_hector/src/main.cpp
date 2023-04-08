@@ -134,7 +134,13 @@ int main(int argc, char **argv)
             ROS_WARN(" TMAIN : Param enable_spline not found, set to true");
     bool cubic_trajectory;
     if (!nh.param("cubic_trajectory", cubic_trajectory, false))
-            ROS_WARN(" TMAIN : Param cubic_trajectory not found, set to false"); 
+            ROS_WARN(" TMAIN : Param cubic_trajectory not found, set to false");
+    bool sonar_experiments;
+    if (!nh.param("sonar_experiments", sonar_experiments, false))
+            ROS_WARN(" TMAIN : Param sonar_experiments not found, set to false");
+    bool traj_experiments;
+    if (!nh.param("traj_experiments", traj_experiments, false))
+            ROS_WARN(" TMAIN : Param traj_experiments not found, set to false");
 
     // --------- Open file for Hector Velocity ----------
     std::ofstream data_file_vel;
@@ -196,10 +202,11 @@ int main(int argc, char **argv)
     ROS_INFO(" HMAIN : ===== BEGIN =====");
 
     HectorState state = TAKEOFF;
-    if (collect_data) {
+    if (sonar_experiments || traj_experiments) {
+        state =  TRAJECTORY;
+    } else if (collect_data && !sonar_experiments) {
         state = CALIBRATION;
-    }
-    else if (tune_pid) {
+    } else if (tune_pid) {
         state = TUNING;
     }
     // x, y coordinates of hector at start of linear experiments
@@ -214,7 +221,7 @@ int main(int argc, char **argv)
 
     // trajectory tuning variables
     int trajectory_goal_idx = 0; // index of goals when performing trajectory tuning
-    std::vector<Position> trajectory_goals = {Position(-5,-3), Position(1,-6), Position(-4, -9.5)};
+    std::vector<Position> trajectory_goals = {Position(-5,-3)};//{Position(-5,-3), Position(1,-6), Position(-4, -9.5)};
     double dt;
     double prev_time = ros::Time::now().toSec();
 
@@ -379,11 +386,9 @@ int main(int argc, char **argv)
             if (!targetHeightReached) {
                 // Disable Rotate
                 msg_rotate.data = false;
-                pub_rotate.publish(msg_rotate);
             } else {
                 // Enable Rotate
                 msg_rotate.data = true;
-                pub_rotate.publish(msg_rotate);
             }
             msg_target.point.z = height;
 
@@ -399,7 +404,10 @@ int main(int argc, char **argv)
                 // if all goals reached, end
                 if (trajectory_goal_idx>=trajectory_goals.size()) {
                     msg_target.point.z = initial_z;
+                    // Disable Rotate
+                    msg_rotate.data = false;
                     if (abs(z - initial_z) <= close_enough) break;
+                    pub_rotate.publish(msg_rotate);
                     pub_target.publish(msg_target);
                     rate.sleep();
                     continue;
@@ -414,7 +422,7 @@ int main(int argc, char **argv)
             // log data
             data_file_vel << vx << "\t" << vy << "\t" << sqrt(vx*vx + vy*vy) << std::endl; 
             
-            
+            pub_rotate.publish(msg_rotate);
         }
         
         // forward the prediction of turtlebot's position        

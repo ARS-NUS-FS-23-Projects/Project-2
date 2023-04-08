@@ -5,15 +5,17 @@ height: 2
 look_ahead: 1
 close_enough: 0.2
 average_speed: 2.0
-collect_data: false
+collect_data: true
 tune_pid: false
-enable_spline: true
+enable_spline: false
 cubic_trajectory: true
+sonar_experiments: true
+traj_experiments: false
 target_dt: 0.025
 turtle_dt: 0.04
 
 # motion
-verbose_motion: true
+verbose_motion: false
 use_ground_truth: false
 qa: 1
 qx: 1
