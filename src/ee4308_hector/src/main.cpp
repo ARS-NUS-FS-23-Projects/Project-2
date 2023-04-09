@@ -358,15 +358,17 @@ int main(int argc, char **argv)
                     msg_rotate.data = false;
                     pub_rotate.publish(msg_rotate);
                 }
-
+                if (!targetHeightReached && z>=2) {
+                    expt_x = x;
+                    expt_y = y;
+                }
                 msg_target.point.z = height;
 
                 if (z>=2) targetHeightReached = true;
-                // Set target to be the predefined targets
+                // Set target to be 2 units away
                 if (targetHeightReached) { // reached target height
-
-                    msg_target.point.x = 0;
-                    msg_target.point.y = 0;
+                    msg_target.point.x = expt_x+2;
+                    msg_target.point.y = expt_y;
                 } else { // yet to reach target height
                     msg_target.point.x = initial_x;
                     msg_target.point.y = initial_y;
