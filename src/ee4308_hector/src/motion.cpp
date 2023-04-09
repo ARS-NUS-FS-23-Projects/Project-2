@@ -204,6 +204,9 @@ void cbMagnet(const geometry_msgs::Vector3Stamped::ConstPtr &msg)
     A = A + Ka * limit_angle(a_mgn - A(0));
     P_a = P_a - Ka * H * P_a;
 
+    // limit to [-pi, pi]
+    A(0) = limit_angle(A(0));
+
     if (collect_data && magnet_cnt < 200)
     {
         data_file_magnet << a_mgn << std::endl;
@@ -297,47 +300,51 @@ double z_snr = NaN;
 double r_snr_z;
 int sonar_cnt = 0;
 double dt, prev_time, dt_prev;
-// check whether Hector is moving at around z = 2m 
-bool isCruising = false; int cruising_counter = 0, landing_counter = 0;
+// check whether Hector is moving at around z = 2m
+bool isCruising = false;
+int cruising_counter = 0, landing_counter = 0;
 double z_snr_prev = NaN, dz_prev = 0;
 void cbSonar(const sensor_msgs::Range::ConstPtr &msg)
 {
     if (!ready)
         return;
 
-    if (std::isnan(z_snr)) {
+    if (std::isnan(z_snr))
+    {
         prev_time = ros::Time::now().toSec();
     }
 
     z_snr = msg->range;
-    if (enable_sonar_correction) {
+    if (enable_sonar_correction)
+    {
         bool useTrueSnrVal = true;
-        
-        dt = ros::Time::now().toSec() - prev_time;    
+
+        dt = ros::Time::now().toSec() - prev_time;
         prev_time += dt;
-        
+
         // increment counter if height is above, decrease if below
         if (!isCruising && z_snr >= 1.9)
             cruising_counter++;
         else
-            cruising_counter=0;
+            cruising_counter = 0;
         // Hector is cruising if there is 5 consecutive counts of height above 1.9m
-        if (!isCruising && cruising_counter >= 5) {
+        if (!isCruising && cruising_counter >= 5)
+        {
             isCruising = true;
         }
 
         // current gradient
-        double dz = (z_snr - z_snr_prev)/dt;
+        double dz = (z_snr - z_snr_prev) / dt;
 
         // compute variance of gradients
         double grad_var_prev = 2 * r_snr_z / std::pow(dt_prev, 2);
         double grad_var = 2 * r_snr_z / std::pow(dt, 2);
         // standard deviation of difference of gradients
         double grad_std = sqrt(grad_var + grad_var_prev);
-        
-        // check if Hector is currently cruising and 
+
+        // check if Hector is currently cruising and
         // if the gradient is negative and changes in gradient is close to each other
-        if (isCruising && dz < 0 && abs(dz - dz_prev) <= 3*grad_std)
+        if (isCruising && dz < 0 && abs(dz - dz_prev) <= 3 * grad_std)
             landing_counter++;
         else
             landing_counter = 0;
@@ -345,35 +352,39 @@ void cbSonar(const sensor_msgs::Range::ConstPtr &msg)
         if (landing_counter >= 3)
             isCruising = false;
 
-        //update gradient
+        // update gradient
         dz_prev = dz;
 
-        // Hector is cruising and 
+        // Hector is cruising and
         // height falls by more than 3 std deviation away in a timestep
-        if (isCruising && 
-            (abs(z_snr - z_snr_prev) >= 3*sqrt(2*r_snr_z) || abs(z_snr - Z(0)) >= 3*sqrt(2*r_snr_z))) {
+        if (isCruising &&
+            (abs(z_snr - z_snr_prev) >= 3 * sqrt(2 * r_snr_z) || abs(z_snr - Z(0)) >= 3 * sqrt(2 * r_snr_z)))
+        {
             // do not update EKF
-            useTrueSnrVal = false; 
+            useTrueSnrVal = false;
         }
-        
+
         // update previous reading
         z_snr_prev = z_snr;
 
         // update prev dt
         dt_prev = dt;
 
-        if (collect_data && sonar_cnt < 200) {
+        if (collect_data && sonar_cnt < 200)
+        {
             if (useTrueSnrVal) // time , esitmated pose, z_snr, filtered z_snr
                 data_file_sonar << prev_time << "\t" << Z(0) << "\t" << z_snr << "\t" << z_snr << std::endl;
             else
                 data_file_sonar << prev_time << "\t" << Z(0) << "\t" << z_snr << "\t" << 2 << std::endl;
             sonar_cnt++;
         }
-        if (sonar_cnt >= 200) {
+        if (sonar_cnt >= 200)
+        {
             ROS_INFO("Sonar data collection done");
         }
 
-        if (!useTrueSnrVal) z_snr = 2;
+        if (!useTrueSnrVal)
+            z_snr = 2;
     }
     // measurement update
     cv::Matx21d Kz_snr = P_z * H.t() * (H * P_z * H.t() + V * r_snr_z * V.t()).inv();
@@ -532,7 +543,7 @@ int main(int argc, char **argv)
         else
             ROS_INFO("H Magnet: File Open Success");
         // file path as follows "/home/<user>/<project folder>/Sonar_data.txt"
-        //data_file_sonar.open("/home/pbreuer/ROS1/ee4308/Project-2/Sonar_data.txt");
+        // data_file_sonar.open("/home/pbreuer/ROS1/ee4308/Project-2/Sonar_data.txt");
         data_file_sonar.open("/home/ubuntu2004/EE4308_Project2/Sonar_data.txt");
         if (data_file_sonar.fail())
             ROS_INFO("H Sonar: File Open Failed");
@@ -595,12 +606,12 @@ int main(int argc, char **argv)
         pub_pose.publish(msg_pose);
         pub_vel.publish(msg_vel);
 
-        if (plot_data && tp.z > 1.5) // plot_data && plot_data_cnt < 400
+        if (plot_data && plot_data_cnt < 300)
         {
             data_file_ekf << tp.x << "," << X(0) << "," << tp.y << "," << Y(0) << "," << tp.z << "," << Z(0) << "," << atan2(siny_cosp, cosy_cosp) << "," << A(0) << std::endl;
             plot_data_cnt++;
         }
-        if (tp.y < -8) // plot_data_cnt >= 400
+        if (plot_data && plot_data_cnt >= 300)
         {
             ROS_INFO("Data collection for plotting done");
         }
