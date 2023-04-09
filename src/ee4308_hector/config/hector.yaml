@@ -8,12 +8,14 @@ average_speed: 2.0
 collect_data: false
 tune_pid: false
 enable_spline: true
-cubic_trajectory: true
+cubic_trajectory: false
+sonar_experiments: false
+traj_experiments: false
 target_dt: 0.025
 turtle_dt: 0.04
 
 # motion
-verbose_motion: true
+verbose_motion: false
 use_ground_truth: false
 qa: 0.01
 qx: 10.0
@@ -33,16 +35,17 @@ enable_sonar: true
 r_snr_z: 0.0000279
 motion_iter_rate: 20
 plot_data: false
+enable_sonar_correction: true
 
 # move
 enable_move: true
 verbose_move: false
-Kp_lin: 2.5
+Kp_lin: 0.65
 Ki_lin: 0
-Kd_lin: 1.5
-Kp_z: 5
-Ki_z: 0.0001
-Kd_z: 1
+Kd_lin: 0.1
+Kp_z: 1.5
+Ki_z: 0.0
+Kd_z: 0.0
 yaw_rate: 0.5
 max_lin_vel: 2
 max_z_vel: 0.5
