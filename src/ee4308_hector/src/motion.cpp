@@ -201,7 +201,7 @@ void cbMagnet(const geometry_msgs::Vector3Stamped::ConstPtr &msg)
     a_mgn = -atan2(my, mx);
 
     cv::Matx21d Ka = P_a * H.t() * (H * P_a * H.t() + V * r_mgn_a * V.t()).inv();
-    A = A + Ka * (a_mgn - A(0));
+    A = A + Ka * limit_angle(a_mgn - A(0));
     P_a = P_a - Ka * H * P_a;
 
     if (collect_data && magnet_cnt < 200)
