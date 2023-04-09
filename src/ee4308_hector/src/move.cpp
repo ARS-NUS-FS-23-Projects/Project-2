@@ -209,8 +209,8 @@ double pos_x_start = 0, pos_y_start = 0;
         // Assume negligible effect of pitch and roll
         /*
             Transformation matrix to convert from world frame to robot frame
-            [ cos(da)  sin(da)]   [target_x - x]   [error_x]
-            [-sin(da)  cos(da)] * [target_y - y] = [error_y]
+            [ cos(a)  sin(a)]   [target_x - x]   [error_x]
+            [-sin(a)  cos(a)] * [target_y - y] = [error_y]
         */
         
         // Coordinates of target in robot frame
