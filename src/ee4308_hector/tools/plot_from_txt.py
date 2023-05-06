@@ -65,7 +65,7 @@ print("a_mse (0.1)", np.asarray(a_mse_trials)[8:11].mean())
 a_means = [0.5650, 0.4348, 0.4336]
 
 x_xyz = [1, 10, 100]
-x_a = [1, 10, 0.1]
+x_a = [0.1, 1, 10]
 
 plt.figure()
 plt.plot(x_xyz, x_means, c='g', label='x')
@@ -77,6 +77,15 @@ plt.ylabel('mean squard error (avg of 4 trials) [-]')
 plt.title('IMU Variance Tuning')
 plt.legend()
 plt.savefig(fname='/home/pbreuer/ROS1/ee4308/Project-2/imu_var.pdf', format='pdf')
+plt.show()
+
+plt.figure()
+plt.plot(x_a, a_means, c='r', label='yaw')
+plt.xlabel('variance [-]')
+plt.ylabel('mean squard error (avg of 4 trials) [-]')
+plt.title('IMU Variance Tuning')
+plt.legend()
+plt.savefig(fname='/home/pbreuer/ROS1/ee4308/Project-2/a_var.pdf', format='pdf')
 plt.show()
 
 

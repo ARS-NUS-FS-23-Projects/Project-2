@@ -6,13 +6,6 @@
 /devel
 /src/CMakeLists.txt
 
-# Logging Data
-PID_z_data.txt
-PID_lin_data.txt
-data.txt
-Baro_data.txt
-Magnet_data.txt
-Sonar_data.txt
-GPS_data.txt
-turtle_vel_data.txt
-Lin_Vel_data.txt
+# Logging
+/*.txt
+/*.pdf
